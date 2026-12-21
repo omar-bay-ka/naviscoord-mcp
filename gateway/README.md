@@ -1,0 +1,1 @@
+supergateway --config naviscoord-gateway.json
