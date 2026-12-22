@@ -242,6 +242,7 @@ class TestCapabilityHonesty:
             "clash_matrix": "clash/matrix",
             "viewpoints_save": "viewpoints/save",
             "appearance_color": "appearance/color",
+            "appearance_color_items": "appearance/color_items",
             "appearance_reset": "appearance/reset",
             "selection_set": "selection/set",
             "model_schema": "model/schema",

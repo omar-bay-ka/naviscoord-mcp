@@ -2077,6 +2077,51 @@ def navis_save_viewpoints(
     return payload
 
 
+@mcp.tool(annotations=_destructive("Colorear elementos del modelo"))
+@_guard
+def navis_color_items(
+    color: str,
+    use_current_selection: bool = False,
+    path_ids: list[str] | None = None,
+    item_name: str | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    idempotency_key: str = "",
+) -> dict[str, Any]:
+    """Aplica un color #RRGGBB a elementos del documento abierto, sin guardarlo.
+
+    Indica exactamente un selector entre use_current_selection=true, path_ids
+    o item_name. El nombre es el del árbol del modelo y debe coincidir completo
+    sin distinguir mayúsculas. Si hay varios candidatos, elige por path_ids.
+    Para colorear por nombre o selección, previsualiza primero y usa los
+    path_ids devueltos junto con document_fingerprint_before al aplicar con
+    dry_run=false. Un grupo incluye su geometría descendiente. Reutiliza una
+    idempotency_key solo para reintentar la misma aplicación.
+    """
+    args = Arguments()
+    use_current_selection = args.flag("use_current_selection", use_current_selection)
+    dry_run = args.flag("dry_run", dry_run)
+    paths = args.id_list("path_ids", path_ids, required=path_ids is not None)
+    name = args.text("item_name", item_name, required=item_name is not None).strip()
+    key = args.text("idempotency_key", idempotency_key).strip()
+    args.raise_if_invalid()
+
+    if (not isinstance(color, str) or len(color) != 7 or color[0] != "#"
+            or any(char not in "0123456789abcdefABCDEF" for char in color[1:])):
+        raise ArgumentError([{"parameter": "color", "detail": "debe usar el formato #RRGGBB"}])
+    if sum((use_current_selection, bool(paths), bool(name))) != 1:
+        raise ArgumentError([{
+            "parameter": "target",
+            "detail": "indica exactamente uno de use_current_selection, path_ids o item_name",
+        }])
+
+    fingerprint = STATE.require_mutable(expected_document_fingerprint)
+    return STATE.bridge.color_items(
+        color.upper(), use_current_selection=use_current_selection, path_ids=paths,
+        item_name=name, dry_run=dry_run, fingerprint=fingerprint, idempotency_key=key,
+    )
+
+
 @mcp.tool(annotations=_destructive("Colorear el modelo por prioridad"))
 @_guard
 def navis_color_by_priority(limit: int = 50, expected_document_fingerprint: str = "") -> dict[str, Any]:

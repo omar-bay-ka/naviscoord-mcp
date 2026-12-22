@@ -1,6 +1,6 @@
 # NavisCoord tool reference
 
-53 tools generated from the registered server. Names and input schemas are authoritative.
+54 tools generated from the registered server. Names and input schemas are authoritative.
 
 Document mutations check the intended document fingerprint. Where a tool exposes `dry_run`, inspect the preview before execution.
 
@@ -756,6 +756,81 @@ quedaba gris.
     }
   },
   "title": "navis_color_by_priorityArguments",
+  "type": "object"
+}
+```
+
+## `navis_color_items`
+
+Aplica un color #RRGGBB a elementos del documento abierto, sin guardarlo.
+
+Indica exactamente un selector entre use_current_selection=true, path_ids
+o item_name. El nombre es el del árbol del modelo y debe coincidir completo
+sin distinguir mayúsculas. Si hay varios candidatos, elige por path_ids.
+Para colorear por nombre o selección, previsualiza primero y usa los
+path_ids devueltos junto con document_fingerprint_before al aplicar con
+dry_run=false. Un grupo incluye su geometría descendiente. Reutiliza una
+idempotency_key solo para reintentar la misma aplicación.
+
+```json
+{
+  "properties": {
+    "color": {
+      "title": "Color",
+      "type": "string"
+    },
+    "use_current_selection": {
+      "default": false,
+      "title": "Use Current Selection",
+      "type": "boolean"
+    },
+    "path_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Ids"
+    },
+    "item_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Item Name"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "default": "",
+      "title": "Idempotency Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "color"
+  ],
+  "title": "navis_color_itemsArguments",
   "type": "object"
 }
 ```

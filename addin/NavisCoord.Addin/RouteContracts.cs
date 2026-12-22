@@ -240,6 +240,7 @@ namespace NavisCoord
             // file. Calling them "only visual" is how they escaped the
             // envelope in the first place.
             Mutation(table, "appearance/color", VerificationSources.AppearanceOverrideReread);
+            Mutation(table, "appearance/color_items", VerificationSources.AppearanceOverrideReread, dryRun: true);
             Mutation(table, "appearance/reset", VerificationSources.AppearanceOverrideReread);
 
             // The current selection dies with the session, so it is a mutation

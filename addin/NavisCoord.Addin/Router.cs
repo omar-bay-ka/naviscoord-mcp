@@ -50,6 +50,7 @@ namespace NavisCoord
                 ["clash/apply_rules"] = WriteHandlers.ApplyIgnoreRules,
                 ["viewpoints/save"] = WriteHandlers.SaveViewpoints,
                 ["appearance/color"] = WriteHandlers.ColorElements,
+                ["appearance/color_items"] = WriteHandlers.ColorItems,
                 ["appearance/reset"] = WriteHandlers.ResetAppearance,
                 ["selection/set"] = WriteHandlers.SelectItems,
                 // The four ribbon steps, as tools. Same service, same result.

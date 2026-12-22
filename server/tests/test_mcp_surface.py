@@ -71,6 +71,7 @@ EXPECTED_TOOLS = {
     "navis_set_status",
     "navis_save_viewpoints",
     "navis_color_by_priority",
+    "navis_color_items",
     "navis_reset_appearance",
     "navis_select_issue",
     # jobs

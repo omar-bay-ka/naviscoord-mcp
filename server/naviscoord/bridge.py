@@ -234,7 +234,7 @@ class Bridge:
             self._capabilities_session = current
         return self._capabilities
 
-    def require(self, route: str, *, since: str = "0.1.2") -> None:
+    def require(self, route: str, *, since: str | None = "0.1.2") -> None:
         """Fails with an actionable message when a route is not offered.
 
         Called before anything that a pre-registry addin lacks. Without it the
@@ -242,6 +242,7 @@ class Bridge:
         about what to do; with it they are told to update the addin and to
         which version.
         """
+        version = f"{since} o posterior" if since else "una compilación que incluya esta ruta"
         try:
             offered = self.capabilities().get("routes") or []
         except BridgeError:
@@ -251,7 +252,7 @@ class Bridge:
                 f"El complemento de Navisworks instalado no expone «{route}» "
                 "(tampoco expone 'capabilities', así que es anterior a esta versión).",
                 hint=(
-                    f"Actualiza el complemento a {since} o posterior: cierra Navisworks y "
+                    f"Actualiza el complemento a {version}: cierra Navisworks y "
                     "ejecuta install.ps1 o el instalador."
                 ),
             ) from None
@@ -260,7 +261,7 @@ class Bridge:
             raise CapabilityError(
                 f"El complemento de Navisworks instalado no expone «{route}».",
                 hint=(
-                    f"Actualiza el complemento a {since} o posterior (cierra Navisworks y "
+                    f"Actualiza el complemento a {version} (cierra Navisworks y "
                     "ejecuta install.ps1 o el instalador). Rutas disponibles: "
                     + ", ".join(sorted(str(r) for r in offered))
                 ),
@@ -304,7 +305,7 @@ class Bridge:
         inner = body_payload.get("payload", body_payload) if route == "job/submit" else body_payload
         readonly = os.environ.get("NAVISCOORD_READ_ONLY", "").lower() in {"1", "true", "yes"}
         write_routes = derived_routes | {"sets/build", "sets/build_search", "clash/matrix", "clash/run",
-            "clash/apply_rules", "appearance/reset", "workflow/configure", "workflow/run",
+            "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
             "document/close", "application/exit"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
@@ -801,6 +802,28 @@ class Bridge:
             "appearance/color",
             {"path_ids": path_ids, "r": r, "g": g, "b": b, "transparency": transparency},
         )
+
+    def color_items(
+        self, color: str, *, use_current_selection: bool, path_ids: list[str],
+        item_name: str, dry_run: bool, fingerprint: str, idempotency_key: str = "",
+    ) -> dict[str, Any]:
+        self.require("appearance/color_items", since=None)
+        payload: dict[str, Any] = {"color": color, "dry_run": dry_run}
+        if use_current_selection:
+            payload["use_current_selection"] = True
+        elif path_ids:
+            payload["path_ids"] = path_ids
+        else:
+            payload["item_name"] = item_name
+        try:
+            return self.call(
+                "appearance/color_items", _guarded(payload, fingerprint, "" if dry_run else idempotency_key),
+            )
+        except BridgeError as exc:
+            # A refusal or failed readback can still carry useful candidate or mutation data.
+            if isinstance(exc.detail, dict) and exc.detail.get("operation") == "appearance/color_items":
+                return exc.detail
+            raise
 
     def reset_appearance(self, path_ids: list[str] | None = None) -> dict[str, Any]:
         return self.call("appearance/reset", {"path_ids": path_ids or []})

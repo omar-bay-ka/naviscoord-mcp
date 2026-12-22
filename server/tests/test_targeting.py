@@ -420,6 +420,7 @@ class TestMutationsRefuseAnAmbiguousTarget:
         "navis_build_clash_matrix": {"dry_run": False},
         "navis_run_tests": {},
         "navis_reset_appearance": {},
+        "navis_color_items": {"color": "#FF0000", "use_current_selection": True, "dry_run": False},
         # Already guarded in 0.3.0; here so a refactor cannot quietly undo it.
         "navis_apply_groups": {"dry_run": False},
         "navis_set_status": {"issue_ids": ["I-001"], "dry_run": False},

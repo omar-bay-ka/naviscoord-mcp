@@ -682,7 +682,7 @@ namespace NavisCoord.Tests
                 "health", "census", "model/schema", "clash/tests", "clash/export", "clash/image",
                 "sets/build", "sets/build_search", "sets/list", "clash/matrix", "clash/run",
                 "clash/group", "clash/status", "clash/apply_rules", "viewpoints/save",
-                "appearance/color", "appearance/reset", "selection/set",
+                "appearance/color", "appearance/color_items", "appearance/reset", "selection/set",
                 "workflow/audit_models", "workflow/configure", "workflow/run",
                 "workflow/group_levels", "workflow/rules",
                 "profile/info", "profile/load", "profile/reset",
@@ -717,6 +717,11 @@ namespace NavisCoord.Tests
             _check(RouteContracts.IsMutation("appearance/reset"), "resetear apariencia también");
             _check(RouteContracts.For("appearance/color").Persistent,
                 "y es persistente: sobrevive a la sesión");
+            var itemColor = RouteContracts.For("appearance/color_items");
+            _check(itemColor.Persistent && itemColor.RequiresFingerprint && itemColor.SupportsDryRun,
+                "colorear elementos admite ensayo y exige la huella");
+            _eq(VerificationSources.AppearanceOverrideReread, itemColor.VerificationSource,
+                "colorear elementos verifica la apariencia aplicada");
 
             // An unclassified route is refused, not treated leniently.
             _check(RouteContracts.For("ruta/inventada") == null,

@@ -41,7 +41,7 @@ namespace NavisCoord
             "census", "model_schema", "clash_export", "clash_image",
             "sets_explicit", "sets_search", "clash_matrix", "clash_run",
             "clash_group", "clash_status", "clash_rules",
-            "viewpoints_save", "appearance_color", "appearance_reset", "selection_set",
+            "viewpoints_save", "appearance_color", "appearance_color_items", "appearance_reset", "selection_set",
             "workflow_audit_models", "workflow_configure", "workflow_run",
             "workflow_group_levels",
             "document_save", "document_save_as", "document_close", "application_exit",

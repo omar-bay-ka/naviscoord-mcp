@@ -21,7 +21,7 @@ namespace NavisCoord
     ///    response carries observed counts. A silent rollback surfaces as a
     ///    mismatch rather than as a false success.
     /// </remarks>
-    internal static class WriteHandlers
+    internal static partial class WriteHandlers
     {
         // ------------------------------------------------------------- sets
 
@@ -2606,16 +2606,17 @@ namespace NavisCoord
             return confirmed;
         }
 
-        private static bool Matches(ModelItem item, Color expected, double expectedTransparency)
+        private static bool Matches(
+            ModelItem item, Color expected, double expectedTransparency, double colorTolerance = 0.01)
         {
             try
             {
                 var geometry = item.Geometry;
                 if (geometry == null) return false;
                 var colour = geometry.PermanentColor;
-                var sameColour = Math.Abs(colour.R - expected.R) < 0.01 &&
-                                 Math.Abs(colour.G - expected.G) < 0.01 &&
-                                 Math.Abs(colour.B - expected.B) < 0.01;
+                var sameColour = Math.Abs(colour.R - expected.R) < colorTolerance &&
+                                 Math.Abs(colour.G - expected.G) < colorTolerance &&
+                                 Math.Abs(colour.B - expected.B) < colorTolerance;
                 if (!sameColour) return false;
                 if (expectedTransparency < 0.0) return true;
                 return Math.Abs(geometry.PermanentTransparency - expectedTransparency) < 0.01;

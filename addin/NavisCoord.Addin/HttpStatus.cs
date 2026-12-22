@@ -51,6 +51,7 @@ namespace NavisCoord
                 ["body_too_large"] = PayloadTooLarge,
                 ["bad_request"] = BadRequest,
                 ["missing_argument"] = BadRequest,
+                ["invalid_arguments"] = BadRequest,
 
                 // ---------------------------------------------------- authn
                 ["unauthorized"] = Unauthorized,
@@ -67,6 +68,7 @@ namespace NavisCoord
                 ["unknown_job"] = NotFound,
                 ["unknown_test"] = NotFound,
                 ["not_found"] = NotFound,
+                ["item_not_found"] = NotFound,
                 ["no_document"] = NotFound,
                 ["profile_not_found"] = NotFound,
 
@@ -83,6 +85,7 @@ namespace NavisCoord
                 ["cannot_cancel_running"] = Conflict,
                 ["already_finished"] = Conflict,
                 ["bridge_stopping"] = Conflict,
+                ["ambiguous_item_name"] = Conflict,
 
                 // --------------------------------------- valid but not sane
                 ["profile_invalid"] = Unprocessable,
@@ -93,6 +96,10 @@ namespace NavisCoord
                 ["profile_checksum_mismatch"] = Unprocessable,
                 ["invalid_profile"] = Unprocessable,
                 ["schema_invalid"] = Unprocessable,
+                ["empty_selection"] = Unprocessable,
+                ["unresolved_paths"] = Unprocessable,
+                ["no_geometry"] = Unprocessable,
+                ["name_search_incomplete"] = Unprocessable,
                 [EnvelopeContract.InvalidMutationResult] = Unprocessable,
 
                 // -------------------------------------------------- the host
