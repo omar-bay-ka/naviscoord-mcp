@@ -1,175 +1,122 @@
-# Instalación
+# NavisCoord Installation & Configuration Guide
 
-NavisCoord tiene **dos piezas**, y casi todos los problemas vienen de
-confundirlas.
+NavisCoord consists of **two distinct components**. Most issues arise from confusing these two parts:
 
-| Pieza | Qué es | Quién la instala |
-|---|---|---|
-| Servidor MCP | Python: `mcp`, `reportlab`, `pillow` | El launcher, solo, al arrancar |
-| Complemento de Navisworks | Un DLL .NET dentro de Navisworks | **Requiere Navisworks cerrado** |
+| Component | Description | Installation Method |
+| :--- | :--- | :--- |
+| **MCP Server** | Python environment (`mcp`, `reportlab`, `pillow`) | Installed automatically by the Launcher on startup. |
+| **Navisworks Add-in** | A .NET DLL loaded inside Navisworks | **Requires Navisworks to be closed during installation.** |
 
-## Requisitos
+---
 
-- **Python 3.10 o superior.** Es el suelo real: el código usa uniones PEP 604
-  (`X | None`) en anotaciones evaluadas en runtime, y 3.9 lanza.
-- **Autodesk Navisworks Manage 2024, 2025 o 2026**, con licencia. El
-  complemento compila contra el API de la instalación local; no se
-  redistribuye ningún ensamblado de Autodesk.
-- **.NET SDK 8 o superior** solo si vas a compilar el complemento tú. Los
-  proyectos apuntan a .NET Framework 4.8 y restauran
-  `Microsoft.NETFramework.ReferenceAssemblies`; no dependen de que Visual
-  Studio haya instalado casualmente el Developer Pack. Sí necesitan el API de
-  la versión local de Navisworks.
+## 1. System Requirements
 
-### Qué NO hace el launcher
+*   **Python:** Version **3.10 or higher** is strictly required. The code uses PEP 604 union types (`X | None`) in runtime-evaluated annotations; Python 3.9 will fail.
+*   **Autodesk Navisworks:** Manage **2024, 2025, or 2026** (licensed version). The add-in compiles against your local installation; no Autodesk binaries are redistributed.
+*   **Optional .NET SDK:** Only required if you intend to **compile the add-in from source**. The projects target .NET Framework 4.8 and use `Microsoft.NETFramework.ReferenceAssemblies`.
 
-**No instala un Python.** Crea un entorno virtual a partir del intérprete con
-el que el cliente lo arrancó, en
-`%LOCALAPPDATA%\NavisCoord\runtime\py3XX-<identidad>\venv`, e instala ahí las tres
-dependencias. Si ese intérprete es demasiado antiguo, lo dice y se detiene —
-no hay nada más que honestamente pueda hacer.
+### Note on the Launcher
+The launcher **does not** install a global Python instance. Instead, it creates a dedicated virtual environment (venv) based on the interpreter used to start it.
+*   **Path:** `%LOCALAPPDATA%\NavisCoord\runtime\py3XX-<identity>\venv`
+*   **Fail-safe:** If the provided interpreter is too old, the launcher will stop and report the error.
+*   **Degraded Mode:** If the runtime cannot be provisioned, the server will still start in a "degraded" state with one tool: `navis_install_status`. This will tell you exactly why it failed and provide the command to fix it manually.
 
-La identidad incluye ejecutable, arquitectura, ABI, versión del plugin y
-contrato de dependencias. El entorno se construye en una carpeta hermana bajo
-lock y solo se publica cuando imports **y versiones** son válidos; dos hosts no
-ejecutan `venv`/`pip` simultáneamente sobre la misma carpeta.
+---
 
-Si el runtime no se puede provisionar, el servidor **no muere**: arranca en
-modo degradado con una sola herramienta, `navis_install_status`, que dice qué
-falló, con qué intérprete, y el comando exacto para arreglarlo a mano.
+## 2. Installation Options
 
-## Instalar el complemento
+### Option A: Standard Installation (Recommended)
+*Use this if you just want to use the tool. No Visual Studio or .NET SDK is required.*
 
-Requiere **Navisworks cerrado**. Para una instalación normal no necesitas
-Visual Studio, Git ni el SDK de .NET. Descarga
-[`Install-NavisCoord.ps1`](../Install-NavisCoord.ps1) y ejecútalo desde la
-carpeta donde quedó guardado:
+**Important: Close Navisworks before starting.**
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-NavisCoord.ps1
-```
+1. Download [`Install-NavisCoord.ps1`](../Install-NavisCoord.ps1).
+2. Run the script from the folder where it was saved:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-NavisCoord.ps1
+   ```
+   *   **`-Version <Year>`**: Limits installation to a specific year (e.g., 2025).
+   *   **`-ReleaseTag <tag>`**: Fixes a specific published version.
+   *   **`-WhatIf`**: Shows what would happen without actually copying files.
+   *   **`-SelfTest`**: Tests the installer without downloading or installing the add-in.
 
-El instalador detecta Navisworks Manage 2024–2026, descarga el ZIP de la
-[última versión publicada](https://github.com/HorizunGroup/naviscoord-mcp/releases/latest),
-verifica su SHA-256, rechaza rutas inesperadas y publica los archivos con
-rollback. Se niega a continuar si Navisworks está abierto.
+### Option B: Source Compilation (Developers Only)
+*Use this if you plan to modify the source code.*
 
-- `-Version 2025` limita la instalación a una versión.
-- `-ReleaseTag v0.3.1` fija una versión publicada concreta.
-- `-WhatIf` muestra qué haría sin copiar nada.
-- `-SelfTest` prueba el instalador sin descargar ni instalar el add-in.
+**Requirements:** Git, .NET SDK 8+, and a local Navisworks installation.
 
-### Instalar compilando desde el código fuente
+1. From the repository root, run:
+   ```powershell
+   .\install.ps1
+   ```
+   *This script detects all installed versions of Navisworks Manage (2024–2026), compiles a unique DLL for **each** version, and installs them individually.*
 
-Esta vía es para desarrolladores. Requiere Git, .NET SDK 8+ y el API de cada
-Navisworks local. Desde la raíz del repositorio:
+### Option C: Manual Extraction (No Tools)
+*Use this if scripts fail or you prefer manual placement.*
 
-```powershell
-.\install.ps1
-```
+1. Download the ZIP for your specific Navisworks version from the [GitHub Releases](https://github.com/HorizunGroup/naviscoord-mcp/releases) page.
+2. Verify the file against `SHA256SUMS.txt`.
+3. Extract the contents to:
+   `%APPDATA%\Autodesk\Navisworks Manage <version>\Plugins\NavisCoord\`
 
-Detecta cada Navisworks Manage 2024–2026 instalado, compila el complemento
-contra el API de **cada uno** —cada versión trae su propio ensamblado, un DLL
-no sirve para todas— e instala por versión verificando cada copia.
+---
 
-- `.\install.ps1 -Version 2025` limita la compilación a una versión.
-- `.\install.ps1 -Uninstall` desinstala de todas las versiones detectadas.
+## 3. Registering the MCP Server
 
-### Sin herramientas de compilación
-
-Descomprime el paquete del complemento de tu versión en:
-
-```
-%APPDATA%\Autodesk\Navisworks Manage <versión>\Plugins\NavisCoord\
-```
-
-> Cada [release](https://github.com/HorizunGroup/naviscoord-mcp/releases) trae
-> un ZIP por versión de Navisworks. Descarga el tuyo, compruébalo contra
-> `SHA256SUMS.txt` y descomprímelo en esa carpeta. `install.ps1` compila desde
-> el código en vez de descargar, y para eso necesita el SDK de .NET y una
-> instalación local de Navisworks.
-
-## Registrar el servidor MCP
-
-### Como plugin (Claude Code)
-
-```
+### Via Claude Code
+```bash
 /plugin marketplace add HorizunGroup/naviscoord-mcp
 /plugin install naviscoord-mcp@horizun-navis
 ```
 
-El manifiesto usa `${CLAUDE_PLUGIN_ROOT}` para localizar el launcher.
+### Via Codex
+Add the repository as a marketplace entry and enable the `naviscoord-mcp@horizun-navis` plugin. Codex will install the package into its cache and automatically map the paths.
 
-### Como plugin (Codex)
+### Manual Registration
+1. Copy `.mcp.json.example` to `.mcp.json`.
+2. Adjust the paths in the config:
+   ```json
+   {
+     "mcpServers": {
+       "horizun-navis-mcp": {
+         "command": "python",
+         "args": ["-m", "naviscoord.mcp_server"],
+         "env": {
+           "PYTHONPATH": "PATH/TO/REPO/server",
+           "PYTHONIOENCODING": "utf-8",
+           "NAVISCOORD_OUTPUT_ROOTS": "D:\\Coordinacion\\salidas"
+         }
+       }
+     }
+   }
+   ```
+   *Note: If `python` opens the Microsoft Store, use the absolute path to your real interpreter (find it via `python -c "import sys; print(sys.executable)"`).*
 
-Agrega este repositorio como marketplace y habilita el plugin
-`naviscoord-mcp@horizun-navis`. Codex instala el paquete en su caché y sustituye
-`${CLAUDE_PLUGIN_ROOT}` por la raíz real del plugin; usar una ruta relativa
-sería incorrecto porque el directorio de trabajo del proceso no está
-garantizado. Este flujo se verificó contra una instalación real de Codex.
+---
 
-### A mano
+## 4. Environment Variables
 
-Copia `.mcp.json.example` a `.mcp.json` y ajusta las rutas:
+| Variable | Description |
+| :--- | :--- |
+| `NAVISCOORD_OUTPUT_ROOTS` | Authorized write folders (separated by `;` on Windows). See `SECURITY-MODEL.md`. |
+| `NAVISCOORD_SESSION` | Path to the session file or folder. See `SESSIONS.md`. |
+| `LOCALAPPDATA` | Root for runtime, sessions, and logs (read by both the server and the add-in). |
 
-```json
-{
-  "mcpServers": {
-    "horizun-navis-mcp": {
-      "command": "python",
-      "args": ["-m", "naviscoord.mcp_server"],
-      "env": {
-        "PYTHONPATH": "RUTA/AL/REPO/server",
-        "PYTHONIOENCODING": "utf-8",
-        "NAVISCOORD_OUTPUT_ROOTS": "D:\\Coordinacion\\salidas"
-      }
-    }
-  }
-}
-```
+---
 
-Con `pip install -e .` desde `server/`, el `PYTHONPATH` sobra.
+## 5. Verification & Troubleshooting
 
-En Windows, si `python` abre la Microsoft Store en vez de ejecutar, usa la
-ruta absoluta del intérprete real:
-`python -c "import sys; print(sys.executable)"`.
+### Verification Steps
+1. `navis_health` $\rightarrow$ Check Navisworks version and document status.
+2. `navis_capabilities` $\rightarrow$ List available routes and operations.
+3. `navis_sessions` $\rightarrow$ List active instances.
+4. Open a model, then run: `navis_discover`, followed by `navis_analyze`.
 
-## Variables de entorno
+### Common Issues
 
-| Variable | Para qué |
-|---|---|
-| `NAVISCOORD_OUTPUT_ROOTS` | Carpetas donde se autoriza escribir (separadas por `;` en Windows). Ver [SECURITY-MODEL.md](SECURITY-MODEL.md) |
-| `NAVISCOORD_SESSION` | Apunta al archivo o carpeta de sesión. Ver [SESSIONS.md](SESSIONS.md) |
-| `LOCALAPPDATA` | Raíz del runtime, sesiones y log. La leen ambos lados |
-
-## Verificar
-
-1. `navis_health` → versión de Navisworks y documento.
-2. `navis_capabilities` → rutas y operaciones que ofrece el complemento.
-3. `navis_sessions` → instancias activas.
-4. Con un modelo abierto: `navis_discover`, luego `navis_analyze`.
-
-## Problemas frecuentes
-
-**Solo aparece `navis_install_status`.** Falló el runtime de Python. Llámala:
-dice el intérprete, la versión, el destino y el comando de `pip`.
-
-**«No encuentro ninguna sesión activa».** Navisworks está cerrado, o el
-servidor MCP corre como otro usuario. En ese caso apunta `NAVISCOORD_SESSION`
-al `session.json` real.
-
-**«El complemento no expone esta ruta».** El add-in instalado es anterior al
-servidor. Cierra Navisworks y ejecuta `install.ps1`. `navis_capabilities`
-lista lo que sí ofrece.
-
-**Dos versiones abiertas a la vez.** Conviven, cada una con su puerto y su
-sesión. Elige con `navis_target`; una mutación sin elegir se rechaza.
-
-**Cambié código Python y no se refleja.** El servidor MCP es un subproceso
-que cargó el código al arrancar. `navis_health` lo reporta en
-`server.code_newer_on_disk`; reinicia el cliente.
-
-**El complemento no aparece en Navisworks.** Comprueba que el DLL esté en
-`%APPDATA%\Autodesk\Navisworks Manage <versión>\Plugins\NavisCoord\NavisCoord.dll`
-y revisa `%LOCALAPPDATA%\NavisCoord\bridge.log`: el complemento nunca abre
-diálogos desde el puente, todo lo escribe ahí.
+*   **"Only `navis_install_status` appears":** The Python runtime failed. Run `navis_install_status` to see the specific interpreter error and the required `pip` command to fix it.
+*   **"No active sessions found":** Navisworks is closed, or the MCP server is running under a different user. Ensure `NAVISCOORD_SESSION` points to the correct `session.json`.
+*   **"Path not exposed by add-in":** The installed add-in is older than the current server version. Close Navisworks and re-run `install.ps1`.
+*   **"Two versions open simultaneously":** Both can run, each on its own port/session. Use `navis_target` to select which one to interact with; mutations are rejected if no target is selected.
+*   **"Python code changes not reflecting":** The MCP server is a subprocess that loads code only on startup. Check `navis_health` for `server.code_newer_on_disk` and restart the client.
+*   **"Add-in does not appear in Navisworks":** Verify the DLL is in `%APPDATA%\Autodesk\Navisworks Manage <version>\Plugins\NavisCoord\NavisCoord.dll`. Check `%LOCALAPPDATA%\NavisCoord\bridge.log` for errors (the bridge does not show UI dialogs).

@@ -3,7 +3,7 @@
   "host": "127.0.0.1",
   "mcpServers": {
     "naviscoord": {
-      "command": "C:\\Users\\obaayoun\\Documents\\Navisworks MCP Research\\naviscoord-v1.1.2\\naviscoord-1.1.2-omar-from-mcpb\\runtime\\naviscoord-mcp.exe",
+      "command": "C:\\Users\\obaayoun\\Documents\\Navisworks MCP Research\\ka-naviscoord-mcp\\dist\\portable\\naviscoord-mcp\\naviscoord-mcp.exe",
       "args": [],
       "outputTransport": "streamableHttp",
       //"stateful": true,

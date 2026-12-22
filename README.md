@@ -106,3 +106,55 @@ See [Testing](docs/TESTING.md), [Releasing](docs/RELEASING.md) and [Contributing
 If NavisCoord helps your team, share a reproducible coordination example and star the repository so other BIM coordinators can find it.
 
 MIT · Built by [HorizunGroup](https://github.com/HorizunGroup) · Independent of Autodesk, OpenAI and Anthropic.
+
+## Build and run your own changes
+
+Use these steps from the repository root in PowerShell to build a local version from source. You do not need a published NavisCoord release. You need Windows, Navisworks Manage 2024, 2025 or 2026, .NET SDK 8 or newer, 64-bit Python 3.14, and supergateway. Installing build dependencies may require internet access.
+
+1. **Install the C# add-in.** Save your work and close Navisworks, then run the command for your installed version:
+
+   ```powershell
+   .\install.ps1 -Version 2025
+   ```
+
+   Substitute `2024` or `2026` if needed. Repeat this step when add-in code changes; each Navisworks version needs its own build.
+
+2. **Prepare the runtime build environment.** Run this once from the repository root, and repeat the dependency installation if the runtime lock changes:
+
+   ```powershell
+   py -3.14 -m venv .venv-build
+   .\.venv-build\Scripts\Activate.ps1
+   python -c "import sys,pathlib; sys.path.insert(0,'scripts'); from runtime_lock_spec import load,requirements_text; pathlib.Path('runtime-build-requirements.txt').write_text(requirements_text(load()),encoding='utf-8')"
+   python -m pip install --require-hashes -r runtime-build-requirements.txt
+   python -m pip install PyInstaller==6.22.2
+   python -m pip check
+   ```
+
+   In later PowerShell sessions, activate the environment again with `.\.venv-build\Scripts\Activate.ps1` before building.
+
+3. **Build the MCP runtime.** Stop the gateway and any other process using this build first. With the build environment active, run:
+
+   ```powershell
+   python scripts\build_portable.py
+   python scripts\verify_stdio.py dist\portable\naviscoord-mcp\naviscoord-mcp.exe
+   ```
+
+   The executable is `dist\portable\naviscoord-mcp\naviscoord-mcp.exe`. Keep the entire `naviscoord-mcp` directory together. Rebuild and restart the gateway after changing Python code.
+
+4. **Point the gateway at your build.** Edit `gateway/naviscoord-gateway.json`: replace the `command` value with the absolute path to the new executable. Use doubled backslashes in the JSON string, for example:
+
+   ```json
+   "command": "C:\\path\\to\\ka-naviscoord-mcp\\dist\\portable\\naviscoord-mcp\\naviscoord-mcp.exe"
+   ```
+
+   Start the gateway from t`he repository root and leave it running:
+
+   ```powershell
+   supergateway --config gateway/naviscoord-gateway.json
+   ```
+
+5. **Connect the client.** For an MCP client that supports Streamable HTTP and runs on this same computer, add the server URL `http://127.0.0.1:8765/naviscoord/mcp`. The address is specific to the current gateway configuration. A client that only supports local stdio needs the executable configured directly instead; a client running elsewhere cannot reach this loopback address.
+
+6. **Check the new build.** Open Navisworks and a model, ensure the NavisCoord bridge is running, then connect or reconnect the client. Call `navis_health` and `navis_capabilities`, followed by the tool you changed.
+
+This produces a local build, not a published release. For packaging, versioning and release checks, see [Releasing](docs/RELEASING.md). For source-based development without rebuilding the executable after every Python edit, see [Development installation](docs/INSTALL-DEVELOPMENT.md).
