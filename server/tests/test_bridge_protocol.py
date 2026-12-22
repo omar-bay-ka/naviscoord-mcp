@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from naviscoord.bridge import Bridge, CapabilityError, _guarded
+from naviscoord.bridge import Bridge, BridgeError, CapabilityError, _guarded
 from test_targeting import write_session
 
 
@@ -45,6 +45,23 @@ def bridge(tmp_path: Path) -> RecordingBridge:
 
     write_session(sessions.sessions_dir(), "aaa")
     return RecordingBridge()
+
+
+def test_read_only_section_preview_and_query_job(monkeypatch):
+    from types import SimpleNamespace
+
+    bridge = Bridge()
+    session = SimpleNamespace(base_url="http://127.0.0.1:8781", token="fixture")
+    calls = []
+    monkeypatch.setenv("NAVISCOORD_READ_ONLY", "1")
+    monkeypatch.setattr(bridge, "_transport", lambda request: calls.append(request) or {"ok": True})
+    with pytest.raises(BridgeError) as blocked:
+        bridge.call("section/set_box", {"dry_run": False}, session=session)
+    assert blocked.value.code == "read_only"
+    assert not calls
+    assert bridge.call("section/set_box", {"dry_run": True}, session=session)["ok"]
+    assert bridge.call("job/submit", {"route": "section/query_items"}, session=session)["ok"]
+    assert len(calls) == 2
 
 
 class TestMutationGuards:

@@ -532,7 +532,7 @@ namespace NavisCoord
 
         private static Vector3D ToVector(ClashFraming.Vec3 v) => new Vector3D(v.X, v.Y, v.Z);
 
-        private static Dictionary<string, object> Encode(System.Drawing.Bitmap bitmap, string guid)
+        internal static Dictionary<string, object> Encode(System.Drawing.Bitmap bitmap, string guid)
         {
             if (bitmap == null)
             {

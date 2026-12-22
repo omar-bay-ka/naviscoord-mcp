@@ -1145,9 +1145,12 @@ namespace NavisCoord
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _router.InvalidateSectionState();
             RebindDocumentWatch();
             RefreshSession("documento activo cambió");
         }
+
+        private void OnSectionViewChanged(object sender, EventArgs e) => _router.InvalidateSectionState();
 
         private void OnDocumentSaved(object sender, EventArgs e)
             => RefreshSession("documento guardado");
@@ -1166,6 +1169,11 @@ namespace NavisCoord
                     if (doc == null || doc.IsClear) return;
                     doc.FileSaved += OnDocumentSaved;
                     doc.FileNameChanged += OnDocumentRenamed;
+                    doc.ActiveViewChanged += OnSectionViewChanged;
+                    doc.ActiveSheetChanged += OnSectionViewChanged;
+                    doc.UnitsChanged += OnSectionViewChanged;
+                    doc.Models.CollectionChanged += OnSectionViewChanged;
+                    doc.Models.ModelTransformChanged += OnSectionViewChanged;
                     _watched = doc;
                 }
                 catch (Exception ex)
@@ -1182,6 +1190,11 @@ namespace NavisCoord
             {
                 _watched.FileSaved -= OnDocumentSaved;
                 _watched.FileNameChanged -= OnDocumentRenamed;
+                _watched.ActiveViewChanged -= OnSectionViewChanged;
+                _watched.ActiveSheetChanged -= OnSectionViewChanged;
+                _watched.UnitsChanged -= OnSectionViewChanged;
+                _watched.Models.CollectionChanged -= OnSectionViewChanged;
+                _watched.Models.ModelTransformChanged -= OnSectionViewChanged;
             }
             catch { /* the document may already be gone */ }
             _watched = null;

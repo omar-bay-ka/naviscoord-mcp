@@ -222,6 +222,12 @@ namespace NavisCoord
             table["clash/export"].Cancellable = true;
             Read(table, "analysis/revision", ReadClass.IncompatibleWithMutation);
             Read(table, "clash/image", ReadClass.IncompatibleWithMutation);
+            Read(table, "section/get_state", ReadClass.IncompatibleWithMutation);
+            Read(table, "section/list_references", ReadClass.IncompatibleWithMutation);
+            Read(table, "section/query_items", ReadClass.IncompatibleWithMutation);
+            table["section/query_items"].SupportsJob = true;
+            table["section/query_items"].Cancellable = true;
+            Read(table, "section/capture_image", ReadClass.IncompatibleWithMutation);
 
             // Audit only measures; it changes nothing.
             Read(table, "workflow/audit_models", ReadClass.NeedsUiThread);
@@ -246,6 +252,10 @@ namespace NavisCoord
             // The current selection dies with the session, so it is a mutation
             // that is not persistent — still fingerprinted, still verified.
             Mutation(table, "selection/set", VerificationSources.CurrentSelectionReread, persistent: false);
+            foreach (var operation in new[] { "set_enabled", "set_planes", "set_box", "transform", "clear", "restore",
+                "around_items", "around_clash", "slice", "at_level", "at_grid" })
+                Mutation(table, "section/" + operation, VerificationSources.ViewClippingReread, persistent: false, dryRun: true);
+            Mutation(table, "section/save_viewpoint", VerificationSources.SavedViewpointReread, dryRun: true);
 
             Mutation(table, "workflow/configure", VerificationSources.SavedItemReread,
                 job: true, profile: true, dryRun: true);

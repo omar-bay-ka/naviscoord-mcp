@@ -14,6 +14,9 @@ namespace NavisCoord
     internal sealed class Router
     {
         private readonly Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>> _routes;
+        private readonly SectionService _sections = new SectionService();
+
+        internal void InvalidateSectionState() => _sections.Invalidate();
 
         /// <summary>
         /// Routes that can run as a background job, and the handler to use
@@ -86,6 +89,9 @@ namespace NavisCoord
                 ["sets/build_search"] = (p, _) => WriteHandlers.BuildCriteriaSets(p),
                 ["clash/matrix"] = (p, _) => WriteHandlers.BuildClashMatrix(p)
             };
+            foreach (var operation in SectionService.Reads.Concat(SectionService.Mutations))
+                _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
+            _jobRoutes.Add("section/query_items", (p, j) => _sections.Execute("query_items", p, j));
         }
 
         /// <summary>
@@ -147,6 +153,7 @@ namespace NavisCoord
                 .Cast<object>()
                 .ToList();
             capabilities["document"] = DocumentContext.Describe(doc, includePath: true);
+            capabilities["sectioning"] = SectionService.Describe();
             return capabilities;
         }
 

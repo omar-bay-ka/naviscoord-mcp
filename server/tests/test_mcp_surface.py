@@ -89,6 +89,22 @@ EXPECTED_TOOLS = {
     "navis_snapshot",
     "navis_analysis_state",
     "navis_compare_snapshot",
+    "navis_section_get_state",
+    "navis_section_set_enabled",
+    "navis_section_set_planes",
+    "navis_section_set_box",
+    "navis_section_transform",
+    "navis_section_clear",
+    "navis_section_restore",
+    "navis_section_around_items",
+    "navis_section_around_clash",
+    "navis_section_slice",
+    "navis_section_list_references",
+    "navis_section_at_level",
+    "navis_section_at_grid",
+    "navis_section_query_items",
+    "navis_section_save_viewpoint",
+    "navis_section_capture_image",
 }
 
 
@@ -196,6 +212,18 @@ def test_parameters_survive_the_guard_decorator(tools):
     """A tool with arguments must still declare them after wrapping."""
     analyze = next(t for t in tools if t.name == "navis_analyze")
     assert set(_schema(analyze).get("properties") or {}) == {"tests", "limit", "top", "job_id", "wait_seconds"}
+
+
+def test_section_tools_advertise_structured_outputs_and_safe_previews(tools):
+    section_tools = [tool for tool in tools if tool.name.startswith("navis_section_")]
+    for tool in section_tools:
+        output = getattr(tool, "output_schema", None) or getattr(tool, "outputSchema", None)
+        assert output.get("type") == "object", tool.name
+        assert any(ref.get("$ref", "").endswith("/ToolError") for ref in output["anyOf"]), tool.name
+        properties = _schema(tool).get("properties", {})
+        if "dry_run" in properties:
+            assert properties["dry_run"]["default"] is True
+            assert {"expected_document_fingerprint", "expected_state_id", "idempotency_key"} <= properties.keys()
 
 
 def test_the_two_imaging_tools_take_the_same_visual_options(tools):

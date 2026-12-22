@@ -309,8 +309,10 @@ class Bridge:
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
             "document/close", "application/exit"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
-        read_jobs = {"workflow/audit_models", "clash/export"}
-        writes = mutating or operation in write_routes or (route == "job/submit" and operation not in read_jobs)
+        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items"}
+        section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
+        is_section_write = operation.startswith("section/") and operation not in section_reads
+        writes = mutating or operation in write_routes or is_section_write or (route == "job/submit" and operation not in read_jobs)
         if readonly and writes and inner.get("dry_run") is not True:
             raise BridgeError("Read-only mode refuses this write.", code="read_only")
         self._retry_key = str(body_payload.get("idempotency_key") or "")

@@ -29,7 +29,7 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 
 try:
     # mcp >= 2.0
@@ -44,8 +44,10 @@ except ImportError:  # pragma: no cover - exercised by whichever mcp is present
     from mcp.server.fastmcp import FastMCP as _Server
 
 from mcp.types import ToolAnnotations
+from pydantic import Field, FiniteFloat
 
 from . import __version__
+from . import section_tools as section
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -1876,6 +1878,233 @@ def navis_pdf_report(
     )
     payload["image_options"] = options.to_json()
     return payload
+
+
+@mcp.tool(annotations=_read_only("Get state"))
+@_guard
+def navis_section_get_state() -> section.StateOutput:
+    """Return the active Navisworks view’s live clipping state and a session-scoped restore ID."""
+    return section.call(STATE, "get_state", locals())
+
+
+@mcp.tool(annotations=_destructive("Set enabled"))
+@_guard
+def navis_section_set_enabled(
+    enabled: bool,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Temporarily disable sectioning or enable its stored plane or box configuration."""
+    return section.call(STATE, "set_enabled", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Set planes"))
+@_guard
+def navis_section_set_planes(
+    planes: Annotated[list[section.Plane | section.PlanePatch], Field(min_length=1, max_length=6)],
+    mode: Literal['replace', 'patch'] = 'replace',
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Replace clipping planes or patch individual slots. Define each plane with a world point in metres, direction and retained side."""
+    return section.call(STATE, "set_planes", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Set box"))
+@_guard
+def navis_section_set_box(
+    bounds: section.Bounds | None = None,
+    center: section.Vec3 | None = None,
+    dimensions: section.Dimensions | None = None,
+    orientation: section.Orientation | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Clip to a box defined by min and max coordinates or by center and full dimensions in metres. Supply an axis and angle in degrees for a rotated box."""
+    return section.call(STATE, "set_box", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Transform"))
+@_guard
+def navis_section_transform(
+    target: Literal['box'] | Annotated[list[section.Slot], Field(min_length=1, max_length=6)],
+    operation: section.Transform,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Move, rotate, resize or flip existing sectioning. Pass two opposing slots to move a slice without changing its thickness."""
+    return section.call(STATE, "transform", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Clear"))
+@_guard
+def navis_section_clear(
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Reset the active view to an unclipped state. Use set_enabled to temporarily disable clipping and keep the configuration."""
+    return section.call(STATE, "clear", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Restore"))
+@_guard
+def navis_section_restore(
+    state_id: section.Name,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Apply a previously captured clipping state from the same document, view and bridge session."""
+    return section.call(STATE, "restore", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Around items"))
+@_guard
+def navis_section_around_items(
+    current_selection: Literal[True] | None = None,
+    path_ids: Annotated[list[section.Name], Field(min_length=1)] | None = None,
+    set_guid: section.Name | None = None,
+    padding_m: section.Nonnegative = 0,
+    axis_padding_m: section.Padding | None = None,
+    orientation: section.Orientation | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Fit a context box around the current selection, model path IDs or a saved set. Padding is measured in metres."""
+    return section.call(STATE, "around_items", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Around clash"))
+@_guard
+def navis_section_around_clash(
+    clash_guid: section.Name,
+    test_guid: section.Name | None = None,
+    scope: Literal['location', 'elements'] = 'location',
+    padding_m: section.Nonnegative | None = None,
+    dimensions: section.Dimensions | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Clip around an existing clash or clash group by GUID. Location scope uses actual clash centers and defaults to one metre of padding."""
+    return section.call(STATE, "around_clash", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Slice"))
+@_guard
+def navis_section_slice(
+    thickness_m: section.Positive,
+    center: section.Vec3 | None = None,
+    elevation_m: FiniteFloat | None = None,
+    direction: section.Direction = 'up',
+    keep_existing: bool = False,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Keep a band of the specified thickness centered at a world point or elevation. Opt in to keeping compatible clipping planes."""
+    return section.call(STATE, "slice", locals(), write=True)
+
+
+@mcp.tool(annotations=_read_only("List references"))
+@_guard
+def navis_section_list_references() -> section.ReferencesOutput:
+    """List current grid systems, actual building levels, line labels, and source models. Use the returned IDs to disambiguate names."""
+    return section.call(STATE, "list_references", locals())
+
+
+@mcp.tool(annotations=_destructive("At level"))
+@_guard
+def navis_section_at_level(
+    level: section.Name,
+    grid_system: section.Name | None = None,
+    source_model_index: section.ModelIndex | None = None,
+    type: Literal['cut', 'floor_slice'] = 'cut',
+    offset_m: FiniteFloat | None = None,
+    retained_side: section.Side | None = None,
+    lower_offset_m: FiniteFloat | None = None,
+    upper_offset_m: FiniteFloat | None = None,
+    upper_level: section.Name | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Cut at a verified level or isolate a floor using measured level boundaries. Offsets are measured in metres along system up."""
+    return section.call(STATE, "at_level", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("At grid"))
+@_guard
+def navis_section_at_grid(
+    line: section.Name,
+    grid_system: section.Name | None = None,
+    source_model_index: section.ModelIndex | None = None,
+    retained_side: section.Side | None = None,
+    offset_m: FiniteFloat = 0,
+    thickness_m: section.Positive | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.MutationOutput:
+    """Cut along a verified straight grid line, or use a thickness to retain a band along it. Requires reliable source geometry."""
+    return section.call(STATE, "at_grid", locals(), write=True)
+
+
+@mcp.tool(annotations=_read_only("Query items"))
+@_guard
+def navis_section_query_items(
+    relation: section.Relation | None = None,
+    model_indices: list[section.ModelIndex] | None = None,
+    properties: list[section.PropertyFilter] | None = None,
+    exclude_hidden: bool = True,
+    cursor: section.Name | None = None,
+    limit: Annotated[int, Field(ge=1, le=200)] = 50,
+) -> section.QueryOutput:
+    """Find bounding-box candidates relative to the active section. Read the first page with navis_job_status, then use its cursor for subsequent pages."""
+    return section.query(STATE, locals())
+
+
+@mcp.tool(annotations=_additive("Save viewpoint"))
+@_guard
+def navis_section_save_viewpoint(
+    name: section.Name,
+    folder_path: list[section.Name] | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = '',
+    expected_state_id: section.Name | None = None,
+    idempotency_key: section.Name | None = None,
+) -> section.ViewpointOutput:
+    """Create a new in-document viewpoint from the active section and camera. Supply an existing folder path or save at the root."""
+    return section.call(STATE, "save_viewpoint", locals(), write=True)
+
+
+@mcp.tool(annotations=_additive("Capture image"))
+@_guard
+def navis_section_capture_image(
+    image_width: Annotated[int, Field(ge=160, le=2400)] = 900,
+    image_height: Annotated[int, Field(ge=120, le=1800)] = 600,
+    file_name: section.Name | None = None,
+    expected_state_id: section.Name | None = None,
+) -> section.ImageOutput:
+    """Render the active section into a PNG in the approved exports directory and return its local path."""
+    return section.capture(STATE, locals())
 
 
 @mcp.tool(annotations=_destructive("Imagen de una interferencia"))

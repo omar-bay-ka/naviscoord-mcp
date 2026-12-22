@@ -1,6 +1,6 @@
 # NavisCoord tool reference
 
-54 tools generated from the registered server. Names and input schemas are authoritative.
+70 tools generated from the registered server. Names and input schemas are authoritative.
 
 Document mutations check the intended document fingerprint. Where a tool exposes `dry_run`, inspect the preview before execution.
 
@@ -1996,6 +1996,1883 @@ Guarda un viewpoint por problema, para recorrerlos dentro de Navisworks.
     }
   },
   "title": "navis_save_viewpointsArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_around_clash`
+
+Clip around an existing clash or clash group by GUID. Location scope uses actual clash centers and defaults to one metre of padding.
+
+```json
+{
+  "properties": {
+    "clash_guid": {
+      "minLength": 1,
+      "title": "Clash Guid",
+      "type": "string"
+    },
+    "test_guid": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Test Guid"
+    },
+    "scope": {
+      "default": "location",
+      "enum": [
+        "location",
+        "elements"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "padding_m": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Padding M"
+    },
+    "dimensions": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dimensions"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "clash_guid"
+  ],
+  "title": "navis_section_around_clashArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_around_items`
+
+Fit a context box around the current selection, model path IDs or a saved set. Padding is measured in metres.
+
+```json
+{
+  "$defs": {
+    "Orientation": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Axis",
+          "type": "array"
+        },
+        "angle_deg": {
+          "title": "Angle Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "axis",
+        "angle_deg"
+      ],
+      "title": "Orientation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "current_selection": {
+      "anyOf": [
+        {
+          "const": true,
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Selection"
+    },
+    "path_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Ids"
+    },
+    "set_guid": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Set Guid"
+    },
+    "padding_m": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Padding M",
+      "type": "number"
+    },
+    "axis_padding_m": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "minimum": 0,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Axis Padding M"
+    },
+    "orientation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Orientation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "title": "navis_section_around_itemsArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_at_grid`
+
+Cut along a verified straight grid line, or use a thickness to retain a band along it. Requires reliable source geometry.
+
+```json
+{
+  "properties": {
+    "line": {
+      "minLength": 1,
+      "title": "Line",
+      "type": "string"
+    },
+    "grid_system": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Grid System"
+    },
+    "source_model_index": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Model Index"
+    },
+    "retained_side": {
+      "anyOf": [
+        {
+          "enum": [
+            "positive",
+            "negative"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retained Side"
+    },
+    "offset_m": {
+      "default": 0,
+      "title": "Offset M",
+      "type": "number"
+    },
+    "thickness_m": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Thickness M"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "line"
+  ],
+  "title": "navis_section_at_gridArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_at_level`
+
+Cut at a verified level or isolate a floor using measured level boundaries. Offsets are measured in metres along system up.
+
+```json
+{
+  "properties": {
+    "level": {
+      "minLength": 1,
+      "title": "Level",
+      "type": "string"
+    },
+    "grid_system": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Grid System"
+    },
+    "source_model_index": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Model Index"
+    },
+    "type": {
+      "default": "cut",
+      "enum": [
+        "cut",
+        "floor_slice"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "offset_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Offset M"
+    },
+    "retained_side": {
+      "anyOf": [
+        {
+          "enum": [
+            "positive",
+            "negative"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retained Side"
+    },
+    "lower_offset_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lower Offset M"
+    },
+    "upper_offset_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Upper Offset M"
+    },
+    "upper_level": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Upper Level"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "level"
+  ],
+  "title": "navis_section_at_levelArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_capture_image`
+
+Render the active section into a PNG in the approved exports directory and return its local path.
+
+```json
+{
+  "properties": {
+    "image_width": {
+      "default": 900,
+      "maximum": 2400,
+      "minimum": 160,
+      "title": "Image Width",
+      "type": "integer"
+    },
+    "image_height": {
+      "default": 600,
+      "maximum": 1800,
+      "minimum": 120,
+      "title": "Image Height",
+      "type": "integer"
+    },
+    "file_name": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "File Name"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    }
+  },
+  "title": "navis_section_capture_imageArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_clear`
+
+Reset the active view to an unclipped state. Use set_enabled to temporarily disable clipping and keep the configuration.
+
+```json
+{
+  "properties": {
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "title": "navis_section_clearArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_get_state`
+
+Return the active Navisworks view’s live clipping state and a session-scoped restore ID.
+
+```json
+{
+  "properties": {},
+  "title": "navis_section_get_stateArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_list_references`
+
+List current grid systems, actual building levels, line labels, and source models. Use the returned IDs to disambiguate names.
+
+```json
+{
+  "properties": {},
+  "title": "navis_section_list_referencesArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_query_items`
+
+Find bounding-box candidates relative to the active section. Read the first page with navis_job_status, then use its cursor for subsequent pages.
+
+```json
+{
+  "$defs": {
+    "PropertyFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "minLength": 1,
+          "title": "Category",
+          "type": "string"
+        },
+        "property": {
+          "minLength": 1,
+          "title": "Property",
+          "type": "string"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Equals"
+        }
+      },
+      "required": [
+        "category",
+        "property",
+        "equals"
+      ],
+      "title": "PropertyFilter",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "relation": {
+      "anyOf": [
+        {
+          "enum": [
+            "contained",
+            "intersecting",
+            "crossing"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Relation"
+    },
+    "model_indices": {
+      "anyOf": [
+        {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Indices"
+    },
+    "properties": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/PropertyFilter"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Properties"
+    },
+    "exclude_hidden": {
+      "default": true,
+      "title": "Exclude Hidden",
+      "type": "boolean"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 200,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    }
+  },
+  "title": "navis_section_query_itemsArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_restore`
+
+Apply a previously captured clipping state from the same document, view and bridge session.
+
+```json
+{
+  "properties": {
+    "state_id": {
+      "minLength": 1,
+      "title": "State Id",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "state_id"
+  ],
+  "title": "navis_section_restoreArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_save_viewpoint`
+
+Create a new in-document viewpoint from the active section and camera. Supply an existing folder path or save at the root.
+
+```json
+{
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "folder_path": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder Path"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "navis_section_save_viewpointArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_set_box`
+
+Clip to a box defined by min and max coordinates or by center and full dimensions in metres. Supply an axis and angle in degrees for a rotated box.
+
+```json
+{
+  "$defs": {
+    "Bounds": {
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Min",
+          "type": "array"
+        },
+        "max": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Max",
+          "type": "array"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "Bounds",
+      "type": "object"
+    },
+    "Orientation": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Axis",
+          "type": "array"
+        },
+        "angle_deg": {
+          "title": "Angle Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "axis",
+        "angle_deg"
+      ],
+      "title": "Orientation",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "bounds": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Bounds"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "center": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Center"
+    },
+    "dimensions": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dimensions"
+    },
+    "orientation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Orientation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "title": "navis_section_set_boxArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_set_enabled`
+
+Temporarily disable sectioning or enable its stored plane or box configuration.
+
+```json
+{
+  "properties": {
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "enabled"
+  ],
+  "title": "navis_section_set_enabledArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_set_planes`
+
+Replace clipping planes or patch individual slots. Define each plane with a world point in metres, direction and retained side.
+
+```json
+{
+  "$defs": {
+    "Plane": {
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Slot",
+          "type": "integer"
+        },
+        "point": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Point",
+          "type": "array"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "enum": [
+                "+x",
+                "-x",
+                "+y",
+                "-y",
+                "+z",
+                "-z",
+                "up",
+                "down",
+                "camera_forward"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Direction"
+        },
+        "retained_side": {
+          "default": "positive",
+          "enum": [
+            "positive",
+            "negative"
+          ],
+          "title": "Retained Side",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "slot",
+        "point",
+        "direction"
+      ],
+      "title": "Plane",
+      "type": "object"
+    },
+    "PlanePatch": {
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Slot",
+          "type": "integer"
+        },
+        "point": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Point"
+        },
+        "direction": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "enum": [
+                "+x",
+                "-x",
+                "+y",
+                "-y",
+                "+z",
+                "-z",
+                "up",
+                "down",
+                "camera_forward"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Direction"
+        },
+        "retained_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "positive",
+                "negative"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retained Side"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        }
+      },
+      "required": [
+        "slot"
+      ],
+      "title": "PlanePatch",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "planes": {
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Plane"
+          },
+          {
+            "$ref": "#/$defs/PlanePatch"
+          }
+        ]
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Planes",
+      "type": "array"
+    },
+    "mode": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "patch"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "planes"
+  ],
+  "title": "navis_section_set_planesArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_slice`
+
+Keep a band of the specified thickness centered at a world point or elevation. Opt in to keeping compatible clipping planes.
+
+```json
+{
+  "properties": {
+    "thickness_m": {
+      "exclusiveMinimum": 0,
+      "title": "Thickness M",
+      "type": "number"
+    },
+    "center": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Center"
+    },
+    "elevation_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Elevation M"
+    },
+    "direction": {
+      "anyOf": [
+        {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "enum": [
+            "+x",
+            "-x",
+            "+y",
+            "-y",
+            "+z",
+            "-z",
+            "up",
+            "down",
+            "camera_forward"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": "up",
+      "title": "Direction"
+    },
+    "keep_existing": {
+      "default": false,
+      "title": "Keep Existing",
+      "type": "boolean"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "thickness_m"
+  ],
+  "title": "navis_section_sliceArguments",
+  "type": "object"
+}
+```
+
+## `navis_section_transform`
+
+Move, rotate, resize or flip existing sectioning. Pass two opposing slots to move a slice without changing its thickness.
+
+```json
+{
+  "$defs": {
+    "Transform": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "translate",
+            "move_normal",
+            "rotate",
+            "resize",
+            "offset_bounds",
+            "flip"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta"
+        },
+        "frame": {
+          "anyOf": [
+            {
+              "enum": [
+                "world",
+                "box_local"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame"
+        },
+        "distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance M"
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axis"
+        },
+        "angle_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Angle Deg"
+        },
+        "pivot": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pivot"
+        },
+        "dimensions": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimensions"
+        },
+        "delta_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta M"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Transform",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "target": {
+      "anyOf": [
+        {
+          "const": "box",
+          "type": "string"
+        },
+        {
+          "items": {
+            "maximum": 6,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "type": "array"
+        }
+      ],
+      "title": "Target"
+    },
+    "operation": {
+      "$ref": "#/$defs/Transform"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "expected_state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected State Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    }
+  },
+  "required": [
+    "target",
+    "operation"
+  ],
+  "title": "navis_section_transformArguments",
   "type": "object"
 }
 ```

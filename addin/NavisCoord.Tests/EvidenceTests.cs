@@ -349,11 +349,12 @@ namespace NavisCoord.Tests
             _check(source != null, "se encontró WriteHandlers.cs");
             if (source == null) return;
             var text = System.IO.File.ReadAllText(source);
-            var from = text.IndexOf("private static Dictionary<string, object> Sealed(",
+            var from = text.IndexOf("static Dictionary<string, object> Sealed(",
                 StringComparison.Ordinal);
             var to = text.IndexOf("public static Dictionary<string, object> ListSets",
                 StringComparison.Ordinal);
             _check(from > 0 && to > from, "se acotó el cuerpo del sellador");
+            if (from < 0 || to <= from) return;
             var body = text.Substring(from, to - from);
 
             _check(body.IndexOf("int verified = ", StringComparison.Ordinal) < 0,

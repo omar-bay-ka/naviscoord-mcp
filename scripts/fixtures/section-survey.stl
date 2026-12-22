@@ -1,0 +1,16 @@
+solid survey
+  facet normal 0 0 1
+    outer loop
+      vertex 1 2 0
+      vertex 4 2 0
+      vertex 1 5 0
+    endloop
+  endfacet
+  facet normal 0 0 1
+    outer loop
+      vertex 8 2 30
+      vertex 11 2 30
+      vertex 8 5 30
+    endloop
+  endfacet
+endsolid survey
