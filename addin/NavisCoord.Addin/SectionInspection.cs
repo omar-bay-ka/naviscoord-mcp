@@ -192,7 +192,7 @@ namespace NavisCoord
 
         private static bool SameName(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-        private static bool CameraEqual(Viewpoint a, Viewpoint b)
+        internal static bool CameraEqual(Viewpoint a, Viewpoint b)
         {
             if (b == null || a.Projection != b.Projection || (Vec(a.Position) - Vec(b.Position)).MaxAbs > SectionGeometry.Tolerance(Vec(a.Position).MaxAbs))
                 return false;

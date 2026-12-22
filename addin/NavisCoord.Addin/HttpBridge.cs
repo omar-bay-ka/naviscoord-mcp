@@ -783,7 +783,8 @@ namespace NavisCoord
                 targetId: Json.Str(payload, "target_id"),
                 sessionId: _sessionId,
                 expectedFingerprint: currentFingerprint,
-                idempotencyKey: Json.Str(body, "idempotency_key"),
+                // Visibility replays are scoped to the live document epoch in the service.
+                idempotencyKey: route.StartsWith("visibility/", StringComparison.OrdinalIgnoreCase) ? "" : Json.Str(body, "idempotency_key"),
                 // Frozen here, at admission. The job is judged by the profile
                 // it was accepted under, not by whatever is loaded when its
                 // turn finally comes.
@@ -1146,11 +1147,13 @@ namespace NavisCoord
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
             _router.InvalidateSectionState();
+            _router.InvalidateVisibilityState();
             RebindDocumentWatch();
             RefreshSession("documento activo cambió");
         }
 
         private void OnSectionViewChanged(object sender, EventArgs e) => _router.InvalidateSectionState();
+        private void OnVisibilityDocumentChanged(object sender, EventArgs e) => _router.InvalidateVisibilityState();
 
         private void OnDocumentSaved(object sender, EventArgs e)
             => RefreshSession("documento guardado");
@@ -1174,6 +1177,10 @@ namespace NavisCoord
                     doc.UnitsChanged += OnSectionViewChanged;
                     doc.Models.CollectionChanged += OnSectionViewChanged;
                     doc.Models.ModelTransformChanged += OnSectionViewChanged;
+                    doc.Models.CollectionChanged += OnVisibilityDocumentChanged;
+                    doc.Models.ModelTransformChanged += OnVisibilityDocumentChanged;
+                    doc.Models.SceneLoaded += OnVisibilityDocumentChanged;
+                    doc.ActiveSheetChanged += OnVisibilityDocumentChanged;
                     _watched = doc;
                 }
                 catch (Exception ex)
@@ -1195,6 +1202,10 @@ namespace NavisCoord
                 _watched.UnitsChanged -= OnSectionViewChanged;
                 _watched.Models.CollectionChanged -= OnSectionViewChanged;
                 _watched.Models.ModelTransformChanged -= OnSectionViewChanged;
+                _watched.Models.CollectionChanged -= OnVisibilityDocumentChanged;
+                _watched.Models.ModelTransformChanged -= OnVisibilityDocumentChanged;
+                _watched.Models.SceneLoaded -= OnVisibilityDocumentChanged;
+                _watched.ActiveSheetChanged -= OnVisibilityDocumentChanged;
             }
             catch { /* the document may already be gone */ }
             _watched = null;

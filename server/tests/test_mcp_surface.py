@@ -105,6 +105,16 @@ EXPECTED_TOOLS = {
     "navis_section_query_items",
     "navis_section_save_viewpoint",
     "navis_section_capture_image",
+    "visibility_get_state",
+    "visibility_hide_items",
+    "visibility_show_items",
+    "visibility_isolate_items",
+    "visibility_unhide_all",
+    "visibility_restore",
+    "visibility_isolate_by_filter",
+    "visibility_isolate_by_set",
+    "visibility_isolate_clash",
+    "visibility_save_viewpoint",
 }
 
 
@@ -156,7 +166,7 @@ def test_every_tool_registers(tools):
         f"faltan: {sorted(EXPECTED_TOOLS - registered)}; "
         f"sobran: {sorted(registered - EXPECTED_TOOLS)}"
     )
-    assert all(t.name.startswith("navis_") for t in tools)
+    assert all(t.name.startswith(("navis_", "visibility_")) for t in tools)
 
 
 def test_mutating_tools_accept_the_fingerprint_guard(tools):
@@ -224,6 +234,18 @@ def test_section_tools_advertise_structured_outputs_and_safe_previews(tools):
         if "dry_run" in properties:
             assert properties["dry_run"]["default"] is True
             assert {"expected_document_fingerprint", "expected_state_id", "idempotency_key"} <= properties.keys()
+
+
+def test_visibility_tools_advertise_structured_outputs_and_required_preview_fields(tools):
+    for tool in (tool for tool in tools if tool.name.startswith("visibility_")):
+        output = getattr(tool, "output_schema", None) or getattr(tool, "outputSchema", None)
+        assert output.get("type") == "object", tool.name
+        assert any(ref.get("$ref", "").endswith("/Error") for ref in output["anyOf"]), tool.name
+        properties = _schema(tool)["properties"]
+        assert properties["run_async"]["default"] is False
+        if tool.name != "visibility_get_state":
+            assert properties["dry_run"]["default"] is True
+            assert {"plan_id", "expected_document_fingerprint", "idempotency_key"} <= properties.keys()
 
 
 def test_the_two_imaging_tools_take_the_same_visual_options(tools):

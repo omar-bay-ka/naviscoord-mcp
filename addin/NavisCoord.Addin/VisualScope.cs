@@ -386,7 +386,7 @@ namespace NavisCoord
 
             try
             {
-                var resolved = _doc.Models.ResolvePathId(_doc.Models.CreatePathId(item));
+                var resolved = LiveModelTargets.Reattach(_doc, item);
                 if (resolved != null)
                 {
                     reattached++;

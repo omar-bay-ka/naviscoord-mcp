@@ -89,6 +89,8 @@
     <Compile Include="JsonCorpusTests.cs" />
     <Compile Include="BoundaryTests.cs" />
     <Compile Include="SectionTests.cs" />
+    <Compile Include="VisibilityTests.cs" />
+    <Compile Include="..\NavisCoord.Addin\VisibilityPlanning.cs" Link="VisibilityPlanning.cs" />
     <Compile Include="..\NavisCoord.Addin\SectionGeometry.cs" Link="SectionGeometry.cs" />
     <Compile Include="..\NavisCoord.Addin\SectionArguments.cs" Link="SectionArguments.cs" />
     <Compile Include="..\NavisCoord.Addin\SectionClipCodec.cs" Link="SectionClipCodec.cs" />

@@ -1,6 +1,6 @@
 # NavisCoord tool reference
 
-70 tools generated from the registered server. Names and input schemas are authoritative.
+80 tools generated from the registered server. Names and input schemas are authoritative.
 
 Document mutations check the intended document fingerprint. Where a tool exposes `dry_run`, inspect the preview before execution.
 
@@ -4071,6 +4071,1584 @@ infla el plan de vuelta a mil filas.
     }
   },
   "title": "navis_work_planArguments",
+  "type": "object"
+}
+```
+
+## `visibility_get_state`
+
+Read explicit hidden flags and visibility through ancestors. Capture an optional restore ID scoped to this document and session.
+
+```json
+{
+  "properties": {
+    "path_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Ids"
+    },
+    "capture": {
+      "default": false,
+      "title": "Capture",
+      "type": "boolean"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "title": "visibility_get_stateArguments",
+  "type": "object"
+}
+```
+
+## `visibility_hide_items`
+
+Hide live model items by path, current selection, or a discovered property filter.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all_of": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceCriterion"
+              },
+              {
+                "$ref": "#/$defs/PropertyCriterion"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "All Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all_of"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "CurrentSelectionSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "current_selection",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "CurrentSelectionSelector",
+      "type": "object"
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "any_of": {
+          "items": {
+            "$ref": "#/$defs/AllOf"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Any Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any_of"
+      ],
+      "title": "Filter",
+      "type": "object"
+    },
+    "FilterSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "filter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "filter": {
+          "$ref": "#/$defs/Filter"
+        }
+      },
+      "required": [
+        "kind",
+        "filter"
+      ],
+      "title": "FilterSelector",
+      "type": "object"
+    },
+    "PathSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "paths",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "title": "Path Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "path_ids"
+      ],
+      "title": "PathSelector",
+      "type": "object"
+    },
+    "PropertyCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "discipline",
+            "category",
+            "system",
+            "level",
+            "property"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "contains",
+            "exists"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "value_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "DisplayString",
+                "IdentifierString",
+                "Int32",
+                "Nat32",
+                "Double",
+                "Boolean",
+                "DateTime",
+                "DoubleLength",
+                "DoubleArea",
+                "DoubleVolume",
+                "DoubleAngle"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Type"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "category_name",
+        "property_name",
+        "op"
+      ],
+      "title": "PropertyCriterion",
+      "type": "object"
+    },
+    "SourceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "source_model",
+          "title": "Field",
+          "type": "string"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "SourceCriterion",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "targets": {
+      "discriminator": {
+        "mapping": {
+          "current_selection": "#/$defs/CurrentSelectionSelector",
+          "filter": "#/$defs/FilterSelector",
+          "paths": "#/$defs/PathSelector"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PathSelector"
+        },
+        {
+          "$ref": "#/$defs/CurrentSelectionSelector"
+        },
+        {
+          "$ref": "#/$defs/FilterSelector"
+        }
+      ],
+      "title": "Targets"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "title": "visibility_hide_itemsArguments",
+  "type": "object"
+}
+```
+
+## `visibility_isolate_by_filter`
+
+Preview or isolate items with OR groups of AND criteria. Bind properties using navis_discover's property_catalog. Preview reports resolved bindings and match counts by model.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all_of": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceCriterion"
+              },
+              {
+                "$ref": "#/$defs/PropertyCriterion"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "All Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all_of"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "any_of": {
+          "items": {
+            "$ref": "#/$defs/AllOf"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Any Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any_of"
+      ],
+      "title": "Filter",
+      "type": "object"
+    },
+    "PropertyCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "discipline",
+            "category",
+            "system",
+            "level",
+            "property"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "contains",
+            "exists"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "value_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "DisplayString",
+                "IdentifierString",
+                "Int32",
+                "Nat32",
+                "Double",
+                "Boolean",
+                "DateTime",
+                "DoubleLength",
+                "DoubleArea",
+                "DoubleVolume",
+                "DoubleAngle"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Type"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "category_name",
+        "property_name",
+        "op"
+      ],
+      "title": "PropertyCriterion",
+      "type": "object"
+    },
+    "SourceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "source_model",
+          "title": "Field",
+          "type": "string"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "SourceCriterion",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "filter": {
+      "$ref": "#/$defs/Filter"
+    },
+    "mode": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "refine"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "filter"
+  ],
+  "title": "visibility_isolate_by_filterArguments",
+  "type": "object"
+}
+```
+
+## `visibility_isolate_by_set`
+
+Isolate the union of existing explicit or dynamic search sets. Resolve names using exact folder paths or use GUIDs from navis_list_search_sets.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "sets": {
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SetGuid"
+          },
+          {
+            "$ref": "#/$defs/SetName"
+          }
+        ]
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Sets",
+      "type": "array"
+    },
+    "mode": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "refine"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "sets"
+  ],
+  "title": "visibility_isolate_by_setArguments",
+  "type": "object"
+}
+```
+
+## `visibility_isolate_clash`
+
+Isolate both sides of a clash or all clashes in a group. An exact display name such as Clash 124 must resolve uniquely in the specified test scope.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "ClashRef": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guid"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "test_guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Guid"
+        }
+      },
+      "title": "ClashRef",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "clash": {
+      "$ref": "#/$defs/ClashRef"
+    },
+    "mode": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "refine"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "clash"
+  ],
+  "title": "visibility_isolate_clashArguments",
+  "type": "object"
+}
+```
+
+## `visibility_isolate_items`
+
+Keep the specified paths or current selection visible across all loaded models. Replace can reveal previously hidden targets. Refine retains only visible target geometry.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "CurrentSelectionSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "current_selection",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "CurrentSelectionSelector",
+      "type": "object"
+    },
+    "PathSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "paths",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "title": "Path Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "path_ids"
+      ],
+      "title": "PathSelector",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "targets": {
+      "discriminator": {
+        "mapping": {
+          "current_selection": "#/$defs/CurrentSelectionSelector",
+          "paths": "#/$defs/PathSelector"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PathSelector"
+        },
+        {
+          "$ref": "#/$defs/CurrentSelectionSelector"
+        }
+      ],
+      "title": "Targets"
+    },
+    "mode": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "refine"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "title": "visibility_isolate_itemsArguments",
+  "type": "object"
+}
+```
+
+## `visibility_restore`
+
+Restore a captured visibility state. Omit state_id to undo the most recent visibility change in this document and session.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "properties": {
+    "state_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "State Id"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "title": "visibility_restoreArguments",
+  "type": "object"
+}
+```
+
+## `visibility_save_viewpoint`
+
+Save the current view with Hide/Required attributes. Reopen the new viewpoint to verify both attributes and restore the working view. The result is an in-document saved item.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "folder_path": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Folder Path"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "visibility_save_viewpointArguments",
+  "type": "object"
+}
+```
+
+## `visibility_show_items`
+
+Reveal target items and open hidden ancestors while preserving the effective visibility of unrelated branches.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "$defs": {
+    "AllOf": {
+      "additionalProperties": false,
+      "properties": {
+        "all_of": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceCriterion"
+              },
+              {
+                "$ref": "#/$defs/PropertyCriterion"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "All Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "all_of"
+      ],
+      "title": "AllOf",
+      "type": "object"
+    },
+    "CurrentSelectionSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "current_selection",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "CurrentSelectionSelector",
+      "type": "object"
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "any_of": {
+          "items": {
+            "$ref": "#/$defs/AllOf"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Any Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "any_of"
+      ],
+      "title": "Filter",
+      "type": "object"
+    },
+    "FilterSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "filter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "filter": {
+          "$ref": "#/$defs/Filter"
+        }
+      },
+      "required": [
+        "kind",
+        "filter"
+      ],
+      "title": "FilterSelector",
+      "type": "object"
+    },
+    "PathSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "paths",
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "title": "Path Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "path_ids"
+      ],
+      "title": "PathSelector",
+      "type": "object"
+    },
+    "PropertyCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "enum": [
+            "discipline",
+            "category",
+            "system",
+            "level",
+            "property"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "equals",
+            "contains",
+            "exists"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "value_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "DisplayString",
+                "IdentifierString",
+                "Int32",
+                "Nat32",
+                "Double",
+                "Boolean",
+                "DateTime",
+                "DoubleLength",
+                "DoubleArea",
+                "DoubleVolume",
+                "DoubleAngle"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Type"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "category_name",
+        "property_name",
+        "op"
+      ],
+      "title": "PropertyCriterion",
+      "type": "object"
+    },
+    "SourceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "source_model",
+          "title": "Field",
+          "type": "string"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "SourceCriterion",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "targets": {
+      "discriminator": {
+        "mapping": {
+          "current_selection": "#/$defs/CurrentSelectionSelector",
+          "filter": "#/$defs/FilterSelector",
+          "paths": "#/$defs/PathSelector"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/PathSelector"
+        },
+        {
+          "$ref": "#/$defs/CurrentSelectionSelector"
+        },
+        {
+          "$ref": "#/$defs/FilterSelector"
+        }
+      ],
+      "title": "Targets"
+    },
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "targets"
+  ],
+  "title": "visibility_show_itemsArguments",
+  "type": "object"
+}
+```
+
+## `visibility_unhide_all`
+
+Clear all model hidden flags. Use visibility_restore to recover the prior flags.
+
+Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+Set run_async=True for larger models and retrieve the result with navis_job_status.
+
+```json
+{
+  "properties": {
+    "dry_run": {
+      "default": true,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_document_fingerprint": {
+      "default": "",
+      "title": "Expected Document Fingerprint",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "run_async": {
+      "default": false,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "title": "visibility_unhide_allArguments",
   "type": "object"
 }
 ```

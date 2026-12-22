@@ -118,6 +118,11 @@ namespace NavisCoord
     /// </summary>
     internal static class RouteContracts
     {
+        internal static readonly string[] VisibilityMutations =
+        {
+            "hide_items", "show_items", "isolate_items", "unhide_all", "restore",
+            "isolate_by_filter", "isolate_by_set", "isolate_clash", "save_viewpoint"
+        };
         private static readonly Dictionary<string, RouteContract> Table = Build();
 
         public static IEnumerable<RouteContract> All
@@ -228,6 +233,8 @@ namespace NavisCoord
             table["section/query_items"].SupportsJob = true;
             table["section/query_items"].Cancellable = true;
             Read(table, "section/capture_image", ReadClass.IncompatibleWithMutation);
+            Read(table, "visibility/get_state", ReadClass.IncompatibleWithMutation);
+            table["visibility/get_state"].SupportsJob = true;
 
             // Audit only measures; it changes nothing.
             Read(table, "workflow/audit_models", ReadClass.NeedsUiThread);
@@ -256,6 +263,13 @@ namespace NavisCoord
                 "around_items", "around_clash", "slice", "at_level", "at_grid" })
                 Mutation(table, "section/" + operation, VerificationSources.ViewClippingReread, persistent: false, dryRun: true);
             Mutation(table, "section/save_viewpoint", VerificationSources.SavedViewpointReread, dryRun: true);
+            foreach (var operation in VisibilityMutations)
+            {
+                var viewpoint = operation == "save_viewpoint";
+                Mutation(table, "visibility/" + operation,
+                    viewpoint ? VerificationSources.ViewpointActivationReread : VerificationSources.VisibilityReread,
+                    persistent: viewpoint, job: true, dryRun: true);
+            }
 
             Mutation(table, "workflow/configure", VerificationSources.SavedItemReread,
                 job: true, profile: true, dryRun: true);

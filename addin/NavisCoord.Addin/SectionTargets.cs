@@ -24,7 +24,7 @@ namespace NavisCoord
             else if (args.Has("set_guid"))
             {
                 var setId = GuidArgument(args, "set_guid");
-                var set = doc.SelectionSets.ResolveGuid(setId) as SelectionSet;
+                var set = LiveModelTargets.Set(doc, setId);
                 if (set == null) throw new SectionException("not_found", "The saved set was not found in the active document.");
                 models = set.GetSelectedItems(doc);
                 resolved["set_guid"] = setId.ToString();

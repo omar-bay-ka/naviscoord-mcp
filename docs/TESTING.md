@@ -13,6 +13,33 @@ python scripts/build_artifacts.py            # wheel + sdist, verificados leyén
 claude plugin validate .                     # manifiestos, contra el validador real
 ```
 
+### Live visibility acceptance
+
+Build the fixture add-in separately. It starts the production bridge with a disposable STL federation that includes nested hidden items, named selection and search sets, sample discipline and system properties, and two clash tests. The fixture handles its own lifecycle and writes its output beside the copied files.
+
+```powershell
+$fixture = Join-Path $env:TEMP ('NavisCoordVisibility-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixture | Out-Null
+foreach ($part in 'a', 'b', 'c') {
+    Copy-Item -LiteralPath 'scripts/fixtures/section-survey.stl' -Destination (Join-Path $fixture "visibility-$part.stl")
+}
+$targets = (Resolve-Path 'scripts/VisibilityFixture.targets').Path
+$build = Join-Path $fixture 'bridge'
+dotnet build addin/NavisCoord.Addin -c Release "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:AssemblyName=NavisCoordVisibilityFixture" "-p:OutDir=$build"
+if ($LASTEXITCODE -ne 0) { throw 'Visibility fixture build failed.' }
+$roamer = 'C:\Program Files\Autodesk\Navisworks Manage 2026\Roamer.exe'
+$model = Join-Path $fixture 'visibility-a.stl'
+$addin = Join-Path $build 'NavisCoordVisibilityFixture.dll'
+$arguments = "-OpenFile `"$model`" -AddPluginAssembly `"$addin`" -ExecuteAddInPlugin VisibilityFixture.NCVP `"$fixture`""
+Start-Process -FilePath $roamer -ArgumentList $arguments -WindowStyle Hidden
+```
+
+After the fixture writes `visibility-bridge.txt`, run `python scripts/visibility_acceptance.py "$fixture"` in the server Python environment. The test pins the fixture target, applies previews through the source MCP tools, saves a disposable NWF, reopens it, and checks the saved viewpoint's exact hidden and required flags. It closes the fixture instance when finished. Pass `--keep-open` to inspect that instance afterward.
+
+For a large-model check, use an isolated add-in instance with copies of the installed Navisworks sample federation. Measure `visibility_get_state(capture=True, run_async=True)`, a source-model isolation preview and apply, and restoration. Record the node count, elapsed time, and job status response time. The SDK-free planner tests also cover a branch with 200,000 children.
+
+On Navisworks Manage 2026, a federation of the Hospital Architectural, Hospital Structural, and Bathcity North samples contained 186,854 nodes. Capture took about 17 seconds, isolation preview and apply took 47 and 45 seconds, and restoration preview and apply took 26 and 49 seconds. Job status calls took at most 35 ms in that run. Isolation kept 20,158 geometry items visible by setting two root flags, and restoration returned to 86,015 visible geometry items.
+
 ### Autopruebas de PowerShell
 
 Los scripts de release llevan la suya dentro, porque son la parte del sistema

@@ -1,6 +1,6 @@
 """MCP server — `horizun-navis-mcp`.
 
-Every tool is `navis_*`, and each one carries the join keys a coordination
+Coordination tools use `navis_*` and carry the join keys a coordination
 issue needs to survive outside this process: the authoring tool's element
 id, and — when the profile declares one — the budget code. That is what
 lets an issue found here be fixed in the authoring model and costed in a
@@ -48,6 +48,7 @@ from pydantic import Field, FiniteFloat
 
 from . import __version__
 from . import section_tools as section
+from . import visibility_tools as visibility
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -1602,6 +1603,8 @@ def navis_discover(sample: int = 30000) -> dict[str, Any]:
     report = discover(schema)
     payload = report.to_json()
     payload["text"] = report.summary()
+    if "property_catalog" in schema:
+        payload["property_catalog"] = schema["property_catalog"]
 
     if report.recommended:
         roles = infer_group_roles(report.recommended, STATE.profile)
@@ -1878,6 +1881,183 @@ def navis_pdf_report(
     )
     payload["image_options"] = options.to_json()
     return payload
+
+
+@mcp.tool(annotations=_read_only("Read model visibility"))
+@_guard
+def visibility_get_state(
+    path_ids: Annotated[list[visibility.Name], Field(min_length=1, max_length=256)] | None = None,
+    capture: bool = False,
+    run_async: bool = False,
+) -> visibility.StateOutput:
+    """Read explicit hidden flags and visibility through ancestors. Capture an optional restore ID scoped to this document and session."""
+    return visibility.call(STATE, "get_state", locals())
+
+
+@mcp.tool(annotations=_destructive("hide items"))
+@_guard
+def visibility_hide_items(
+    targets: visibility.TargetSelector,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Hide live model items by path, current selection, or a discovered property filter.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "hide_items", locals())
+
+
+@mcp.tool(annotations=_destructive("show items"))
+@_guard
+def visibility_show_items(
+    targets: visibility.TargetSelector,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Reveal target items and open hidden ancestors while preserving the effective visibility of unrelated branches.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "show_items", locals())
+
+
+@mcp.tool(annotations=_destructive("isolate items"))
+@_guard
+def visibility_isolate_items(
+    targets: visibility.ItemSelector,
+    mode: visibility.Mode = "replace",
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Keep the specified paths or current selection visible across all loaded models. Replace can reveal previously hidden targets. Refine retains only visible target geometry.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "isolate_items", locals())
+
+
+@mcp.tool(annotations=_destructive("unhide all"))
+@_guard
+def visibility_unhide_all(
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Clear all model hidden flags. Use visibility_restore to recover the prior flags.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "unhide_all", locals())
+
+
+@mcp.tool(annotations=_destructive("restore"))
+@_guard
+def visibility_restore(
+    state_id: visibility.Name | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Restore a captured visibility state. Omit state_id to undo the most recent visibility change in this document and session.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "restore", locals())
+
+
+@mcp.tool(annotations=_destructive("isolate by filter"))
+@_guard
+def visibility_isolate_by_filter(
+    filter: visibility.Filter,
+    mode: visibility.Mode = "replace",
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Preview or isolate items with OR groups of AND criteria. Bind properties using navis_discover's property_catalog. Preview reports resolved bindings and match counts by model.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "isolate_by_filter", locals())
+
+
+@mcp.tool(annotations=_destructive("isolate by set"))
+@_guard
+def visibility_isolate_by_set(
+    sets: visibility.SetRefs,
+    mode: visibility.Mode = "replace",
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Isolate the union of existing explicit or dynamic search sets. Resolve names using exact folder paths or use GUIDs from navis_list_search_sets.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "isolate_by_set", locals())
+
+
+@mcp.tool(annotations=_destructive("isolate clash"))
+@_guard
+def visibility_isolate_clash(
+    clash: visibility.ClashRef,
+    mode: visibility.Mode = "replace",
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Isolate both sides of a clash or all clashes in a group. An exact display name such as Clash 124 must resolve uniquely in the specified test scope.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "isolate_clash", locals())
+
+
+@mcp.tool(annotations=_destructive("save viewpoint"))
+@_guard
+def visibility_save_viewpoint(
+    name: visibility.Name,
+    folder_path: visibility.FolderPath | None = None,
+    dry_run: bool = True,
+    expected_document_fingerprint: str = "",
+    plan_id: visibility.Name | None = None,
+    idempotency_key: visibility.Name | None = None,
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Save the current view with Hide/Required attributes. Reopen the new viewpoint to verify both attributes and restore the working view. The result is an in-document saved item.
+
+    Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
+    Set run_async=True for larger models and retrieve the result with navis_job_status.
+    """
+    return visibility.call(STATE, "save_viewpoint", locals())
 
 
 @mcp.tool(annotations=_read_only("Get state"))

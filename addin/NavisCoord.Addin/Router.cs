@@ -15,8 +15,10 @@ namespace NavisCoord
     {
         private readonly Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>> _routes;
         private readonly SectionService _sections = new SectionService();
+        private readonly VisibilityService _visibility = new VisibilityService();
 
         internal void InvalidateSectionState() => _sections.Invalidate();
+        internal void InvalidateVisibilityState() => _visibility.Invalidate();
 
         /// <summary>
         /// Routes that can run as a background job, and the handler to use
@@ -92,6 +94,11 @@ namespace NavisCoord
             foreach (var operation in SectionService.Reads.Concat(SectionService.Mutations))
                 _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
             _jobRoutes.Add("section/query_items", (p, j) => _sections.Execute("query_items", p, j));
+            foreach (var operation in new[] { VisibilityService.Read }.Concat(RouteContracts.VisibilityMutations))
+            {
+                _routes.Add("visibility/" + operation, p => _visibility.Execute(operation, p));
+                _jobRoutes.Add("visibility/" + operation, (p, j) => _visibility.Execute(operation, p, j));
+            }
         }
 
         /// <summary>
@@ -154,6 +161,11 @@ namespace NavisCoord
                 .ToList();
             capabilities["document"] = DocumentContext.Describe(doc, includePath: true);
             capabilities["sectioning"] = SectionService.Describe();
+            capabilities["visibility"] = new Dictionary<string, object>
+            {
+                ["core"] = true, ["filter_preview"] = true,
+                ["viewpoints"] = open && Equals(doc, Autodesk.Navisworks.Api.Application.MainDocument)
+            };
             return capabilities;
         }
 

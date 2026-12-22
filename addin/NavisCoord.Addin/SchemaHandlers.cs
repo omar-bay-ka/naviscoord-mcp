@@ -86,6 +86,24 @@ namespace NavisCoord
             }
         }
 
+        private sealed class CatalogEntry
+        {
+            public string CategoryName, PropertyName, Tab, Name;
+            public int Present;
+            public readonly HashSet<int> Models = new HashSet<int>();
+            public readonly HashSet<string> Types = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<string> Examples = new HashSet<string>(StringComparer.Ordinal);
+
+            public object Describe() => new Dictionary<string, object>
+            {
+                ["category_name"] = CategoryName, ["property_name"] = PropertyName,
+                ["category_display_name"] = Tab, ["property_display_name"] = Name,
+                ["present"] = Present, ["model_indices"] = Models.OrderBy(i => i).Take(128).ToArray(),
+                ["value_types"] = Types.OrderBy(t => t, StringComparer.Ordinal).ToArray(),
+                ["examples"] = Examples.OrderBy(v => v, StringComparer.Ordinal).ToArray()
+            };
+        }
+
         public static Dictionary<string, object> ModelSchema(Dictionary<string, object> payload)
         {
             var doc = Router.RequireDocument();
@@ -95,6 +113,7 @@ namespace NavisCoord
             var stride = Math.Max(1, Json.Int(payload, "stride", 0));
 
             var stats = new Dictionary<string, PropertyStats>(StringComparer.Ordinal);
+            var catalog = new Dictionary<(string, string), CatalogEntry>();
             var categories = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var perModel = new List<object>();
             var totalSampled = 0;
@@ -114,7 +133,11 @@ namespace NavisCoord
 
                     // Only leaf geometry carries the properties that matter;
                     // grouping nodes inflate every fill rate with duplicates.
-                    if (item.Children.Any()) continue;
+                    if (item.Children.Any())
+                    {
+                        CollectProperties(item, null, null, catalog, m);
+                        continue;
+                    }
                     sampled++;
                     totalSampled++;
 
@@ -127,7 +150,7 @@ namespace NavisCoord
                         categories[category] = g + 1;
                     }
 
-                    CollectProperties(item, stats, category);
+                    CollectProperties(item, stats, category, catalog, m);
                 }
 
                 perModel.Add(new Dictionary<string, object>
@@ -189,12 +212,14 @@ namespace NavisCoord
                     .OrderByDescending(kv => kv.Value)
                     .Take(120)
                     .ToDictionary(kv => kv.Key, kv => (object)(double)kv.Value),
-                ["properties"] = properties
+                ["properties"] = properties,
+                ["property_catalog"] = catalog.Values.OrderByDescending(p => p.Present).Take(300).Select(p => p.Describe()).ToArray()
             };
         }
 
         private static void CollectProperties(
-            ModelItem item, Dictionary<string, PropertyStats> stats, string elementCategory)
+            ModelItem item, Dictionary<string, PropertyStats> stats, string elementCategory,
+            Dictionary<(string, string), CatalogEntry> catalog, int modelIndex)
         {
             try
             {
@@ -206,10 +231,31 @@ namespace NavisCoord
                         var name = property.DisplayName;
                         if (string.IsNullOrEmpty(name)) continue;
 
-                        var value = NavisContext.ValueToString(property.Value);
-                        if (string.IsNullOrWhiteSpace(value)) continue;
+                        var data = property.Value;
+                        var value = NavisContext.ValueToString(data);
                         if (value.Length > 120) value = value.Substring(0, 120);
 
+                        var categoryName = category.Name;
+                        var propertyName = property.Name;
+                        if (!string.IsNullOrEmpty(categoryName) && !string.IsNullOrEmpty(propertyName))
+                        {
+                            var keyByName = (categoryName, propertyName);
+                            if (!catalog.TryGetValue(keyByName, out var binding) && catalog.Count < 4000)
+                            {
+                                binding = new CatalogEntry
+                                    { CategoryName = categoryName, PropertyName = propertyName, Tab = tab, Name = name };
+                                catalog.Add(keyByName, binding);
+                            }
+                            if (binding != null)
+                            {
+                                binding.Present++;
+                                binding.Models.Add(modelIndex);
+                                binding.Types.Add(data.DataType.ToString());
+                                if (binding.Examples.Count < MaxSampleValues && !string.IsNullOrWhiteSpace(value))
+                                    binding.Examples.Add(value);
+                            }
+                        }
+                        if (stats == null || string.IsNullOrWhiteSpace(value)) continue;
                         var key = tab + TabNameSeparator + name;
                         if (!stats.TryGetValue(key, out var entry))
                         {

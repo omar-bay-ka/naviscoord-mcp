@@ -64,6 +64,34 @@ def test_read_only_section_preview_and_query_job(monkeypatch):
     assert len(calls) == 2
 
 
+def test_read_only_visibility_blocks_sync_and_async_apply(monkeypatch):
+    from types import SimpleNamespace
+
+    bridge = Bridge()
+    session = SimpleNamespace(base_url="http://127.0.0.1:8781", token="fixture")
+    calls = []
+    monkeypatch.setenv("NAVISCOORD_READ_ONLY", "1")
+    monkeypatch.setattr(bridge, "_transport", lambda request: calls.append(request) or {"ok": True})
+    for route, body in (
+        ("visibility/hide_items", {"dry_run": False}),
+        ("job/submit", {"route": "visibility/isolate_by_filter", "payload": {"dry_run": False}}),
+    ):
+        with pytest.raises(BridgeError) as blocked:
+            bridge.call(route, body, session=session)
+        assert blocked.value.code == "read_only"
+    assert not calls
+    assert bridge.call("visibility/hide_items", {"dry_run": True}, session=session)["ok"]
+    assert bridge.call("job/submit", {"route": "visibility/get_state"}, session=session)["ok"]
+    assert len(calls) == 2
+
+
+def test_visibility_apply_requires_preview_before_contacting_the_bridge():
+    from naviscoord.visibility_tools import call
+
+    result = call(None, "isolate_items", {"dry_run": False, "plan_id": "example"})
+    assert result["error"] == "visibility_plan_required"
+
+
 class TestMutationGuards:
     def test_empty_guards_are_omitted_rather_than_sent_blank(self) -> None:
         """An old addin should not have to ignore fields it never knew about."""

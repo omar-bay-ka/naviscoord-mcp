@@ -71,6 +71,10 @@ namespace NavisCoord
                 ["item_not_found"] = NotFound,
                 ["no_document"] = NotFound,
                 ["profile_not_found"] = NotFound,
+                ["folder_not_found"] = NotFound,
+                ["set_not_found"] = NotFound,
+                ["clash_not_found"] = NotFound,
+                ["source_not_found"] = NotFound,
 
                 // ------------------------------------------------- conflict
                 ["document_changed"] = Conflict,
@@ -92,6 +96,15 @@ namespace NavisCoord
                 ["section_snapshot_expired"] = Conflict,
                 ["section_query_expired"] = Conflict,
                 ["section_viewpoint_exists"] = Conflict,
+                ["ambiguous_folder"] = Conflict,
+                ["ambiguous_set"] = Conflict,
+                ["ambiguous_clash"] = Conflict,
+                ["ambiguous_source_model"] = Conflict,
+                ["visibility_document_changed"] = Conflict,
+                ["visibility_plan_required"] = Conflict,
+                ["visibility_plan_stale"] = Conflict,
+                ["visibility_state_expired"] = Conflict,
+                ["visibility_viewpoint_exists"] = Conflict,
 
                 // --------------------------------------- valid but not sane
                 ["profile_invalid"] = Unprocessable,
@@ -121,6 +134,21 @@ namespace NavisCoord
                 ["query_too_broad"] = Unprocessable,
                 ["render_not_ready"] = Unprocessable,
                 ["rollback_failed"] = ServerError,
+                ["unresolved_items"] = Unprocessable,
+                ["clash_unavailable"] = Unprocessable,
+                ["visibility_requires_3d_model"] = Unprocessable,
+                ["visibility_property_unbound"] = Unprocessable,
+                ["visibility_property_missing"] = Unprocessable,
+                ["visibility_no_matches"] = Unprocessable,
+                ["visibility_no_geometry"] = Unprocessable,
+                ["visibility_instance_conflict"] = Unprocessable,
+                ["visibility_ancestor_geometry"] = Unprocessable,
+                ["visibility_snapshot_too_large"] = Unprocessable,
+                ["visibility_viewpoint_unavailable"] = Unprocessable,
+                ["visibility_viewpoint_verification_failed"] = Unprocessable,
+                ["visibility_verification_failed"] = Unprocessable,
+                ["visibility_rollback_failed"] = ServerError,
+                ["visibility_api_error"] = ServerError,
                 [EnvelopeContract.InvalidMutationResult] = Unprocessable,
 
                 // -------------------------------------------------- the host
