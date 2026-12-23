@@ -49,6 +49,7 @@ from pydantic import Field, FiniteFloat
 from . import __version__
 from . import section_tools as section
 from . import visibility_tools as visibility
+from . import model_tools as model_tools
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -1881,6 +1882,164 @@ def navis_pdf_report(
     )
     payload["image_options"] = options.to_json()
     return payload
+
+
+@mcp.tool(annotations=_read_only("Search model items"))
+@_guard
+def navis_search_items(
+    filter: visibility.Filter | None = None,
+    limit: model_tools.PageLimit = 50,
+    cursor: str | None = None,
+    count_only: bool | None = None,
+    where: model_tools.Where | None = None,
+    scope: model_tools.Scope | None = None,
+    granularity: model_tools.Granularity = "node",
+    project: model_tools.Projection | None = None,
+    case_sensitive: bool = False,
+    expected_model_revision: str | None = None,
+    run_async: bool = True,
+) -> dict[str, Any]:
+    """Search using typed conditions in where or the existing visibility filter.
+
+    Read a job with navis_job_status and pass next_cursor to page. Search
+    includes hidden items by default. Supply a threshold unit for measurements
+    and a verified source_unit for native measurement properties. Pass result_ref
+    to selection tools when you want every item in a complete result.
+    """
+    values = locals().copy()
+    values.pop("run_async")
+    if all(value is None for value in (filter, where, scope, cursor)):
+        return {"error": "invalid_arguments", "detail": "Supply where, a legacy filter, or an explicit scope."}
+    return model_tools.call_search(STATE, values, run_async=run_async)
+
+
+@mcp.tool(annotations=_read_only("Quick search model items"))
+@_guard
+def navis_quick_search(
+    keyword: str | None = None,
+    match: Literal["exact", "partial"] = "partial",
+    fields: Annotated[list[model_tools.QuickField], Field(min_length=1, max_length=4)] | None = None,
+    scope: model_tools.Scope | None = None,
+    case_sensitive: bool = False,
+    limit: model_tools.PageLimit = 50,
+    cursor: str | None = None,
+    run_async: bool = True,
+) -> dict[str, Any]:
+    """Find keyword matches in model item names, source names, and property names or values. Results include match evidence and a continuation cursor."""
+    values = locals().copy()
+    values.pop("run_async")
+    if keyword is None and cursor is None:
+        return {"error": "invalid_arguments", "detail": "Supply keyword or cursor."}
+    return model_tools.call_search(STATE, values, run_async=run_async, operation="quick")
+
+
+@mcp.tool(annotations=_read_only("Find model items by identifier"))
+@_guard
+def navis_find_by_id(
+    identifier: model_tools.Identifier | None = None,
+    scope: model_tools.Scope | None = None,
+    expected_model_revision: str | None = None,
+    limit: model_tools.PageLimit = 50,
+    cursor: str | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Find every occurrence with an identifier. Use source scoping for file-local IDs and a live property binding for custom, IFC, or Revit unique IDs. Path IDs require a current model revision."""
+    values = locals().copy()
+    values.pop("run_async")
+    if identifier is None and cursor is None:
+        return {"error": "invalid_arguments", "detail": "Supply identifier or cursor."}
+    asynchronous = run_async if run_async is not None else identifier is not None and identifier.kind != "path_id"
+    return model_tools.call_search(STATE, values, run_async=asynchronous)
+
+
+@mcp.tool(annotations=_read_only("Find similar model items"))
+@_guard
+def navis_find_similar_items(
+    reference: model_tools.Reference | None = None,
+    bindings: model_tools.Projection | None = None,
+    mode: Literal["properties", "repeated_instance"] | None = None,
+    properties: Literal["all", "any"] | None = None,
+    references: Literal["union", "intersection"] | None = None,
+    include_references: bool | None = None,
+    scope: model_tools.Scope | None = None,
+    case_sensitive: bool = False,
+    limit: model_tools.PageLimit = 50,
+    cursor: str | None = None,
+    run_async: bool = True,
+) -> dict[str, Any]:
+    """Match verified properties or native instance relationships against explicit reference nodes. Property matching defaults to all bindings per reference and union across references."""
+    values = locals().copy()
+    values.pop("run_async")
+    if reference is None and cursor is None:
+        return {"error": "invalid_arguments", "detail": "Supply reference or cursor."}
+    return model_tools.call_search(STATE, values, run_async=run_async, operation="similar")
+
+
+@mcp.tool(annotations=_read_only("Read current selection"))
+@_guard
+def navis_get_selection(
+    limit: model_tools.PageLimit = 50,
+    cursor: str | None = None,
+    project: model_tools.Projection | None = None,
+    capture: bool | None = None,
+) -> dict[str, Any]:
+    """Read explicit nodes from the live selection. Request capture for a restore state ID. Continue with next_cursor while the selection and document match."""
+    route = "selection/get"
+    body = section.payload({"limit": limit, "cursor": cursor, "project": project, "capture": capture})
+    session = STATE.bridge.snapshot()
+    STATE.bridge.require(route, since="the selection-reading add-in", session=session)
+    return model_tools.dispatch(STATE.bridge, route, body, mutating=False, session=session)
+
+
+@mcp.tool(annotations=_destructive("Change current selection"))
+@_guard
+def navis_select_items(
+    mode: model_tools.SelectionMode | None = None,
+    path_ids: model_tools.PathIds | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    result_ref: str | None = None,
+    scope: model_tools.Scope | None = None,
+    where: model_tools.Where | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_selection_state: str | None = None,
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview changes to live selection using paths, complete results or a scoped query. Select all and invert require explicit scope and granularity. Apply with the preview identifiers and an idempotency key."""
+    return model_tools.call_selection(STATE, locals())
+
+
+@mcp.tool(annotations=_destructive("Expand current selection"))
+@_guard
+def navis_expand_selection(
+    expansion: model_tools.Expansion | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_selection_state: str | None = None,
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview replacing each selected node with related hierarchy nodes. Unresolved mappings retain their input. Apply using the returned preview identifiers."""
+    return model_tools.call_selection(STATE, locals(), mode="expand")
+
+
+@mcp.tool(annotations=_destructive("Restore previous selection"))
+@_guard
+def navis_restore_selection(
+    state_id: str | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_selection_state: str | None = None,
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview restoring a captured selection or undoing the latest successful selection change. Apply using the returned preview identifiers."""
+    return model_tools.call_selection(STATE, locals(), mode="restore")
 
 
 @mcp.tool(annotations=_read_only("Read model visibility"))

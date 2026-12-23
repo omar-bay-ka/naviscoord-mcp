@@ -534,6 +534,7 @@ namespace NavisCoord
             // used to go out as 200, and the Python client raises on status
             // codes — so a refusal arrived as a successful call.
             var answer = Decorate(outcome.Value, outcome.WaitedMs);
+            if (route == "model/search_items" || route == "selection/get") answer["target_id"] = _sessionId;
             TryRespond(context, HttpStatus.For(answer), answer);
             if (exitAfterResponse)
             {
@@ -784,7 +785,8 @@ namespace NavisCoord
                 sessionId: _sessionId,
                 expectedFingerprint: currentFingerprint,
                 // Visibility replays are scoped to the live document epoch in the service.
-                idempotencyKey: route.StartsWith("visibility/", StringComparison.OrdinalIgnoreCase) ? "" : Json.Str(body, "idempotency_key"),
+                idempotencyKey: route.StartsWith("visibility/", StringComparison.OrdinalIgnoreCase) || route == "selection/change"
+                    ? "" : Json.Str(body, "idempotency_key"),
                 // Frozen here, at admission. The job is judged by the profile
                 // it was accepted under, not by whatever is loaded when its
                 // turn finally comes.
@@ -1146,6 +1148,7 @@ namespace NavisCoord
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _router.InvalidateModelRevision();
             _router.InvalidateSectionState();
             _router.InvalidateVisibilityState();
             RebindDocumentWatch();

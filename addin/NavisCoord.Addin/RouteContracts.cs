@@ -234,6 +234,10 @@ namespace NavisCoord
             table["section/query_items"].Cancellable = true;
             Read(table, "section/capture_image", ReadClass.IncompatibleWithMutation);
             Read(table, "visibility/get_state", ReadClass.IncompatibleWithMutation);
+            Read(table, "selection/get", ReadClass.IncompatibleWithMutation);
+            Read(table, "model/search_items", ReadClass.IncompatibleWithMutation);
+            table["model/search_items"].SupportsJob = true;
+            table["model/search_items"].Cancellable = true;
             table["visibility/get_state"].SupportsJob = true;
 
             // Audit only measures; it changes nothing.
@@ -259,6 +263,7 @@ namespace NavisCoord
             // The current selection dies with the session, so it is a mutation
             // that is not persistent — still fingerprinted, still verified.
             Mutation(table, "selection/set", VerificationSources.CurrentSelectionReread, persistent: false);
+            Mutation(table, "selection/change", VerificationSources.CurrentSelectionReread, persistent: false, job: true, dryRun: true);
             foreach (var operation in new[] { "set_enabled", "set_planes", "set_box", "transform", "clear", "restore",
                 "around_items", "around_clash", "slice", "at_level", "at_grid" })
                 Mutation(table, "section/" + operation, VerificationSources.ViewClippingReread, persistent: false, dryRun: true);

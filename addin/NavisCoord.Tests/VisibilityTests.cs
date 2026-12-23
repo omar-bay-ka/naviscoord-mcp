@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace NavisCoord.Tests
@@ -7,6 +8,26 @@ namespace NavisCoord.Tests
     {
         internal static void Run(Action<string> section, Action<object, object, string> equal, Action<bool, string> check)
         {
+            section("geometry selection inversion");
+            check(new[] { "1/10", "1/2/1", "1", "0/20", "1/2" }.OrderBy(path => path, SelectionHierarchy.PathOrder)
+                .SequenceEqual(new[] { "0/20", "1", "1/2", "1/2/1", "1/10" }), "numeric path order follows the model tree");
+            var parents = new[] { -1, 0, 0, -1, 3 };
+            var geometry = new[] { false, true, true, false, true };
+            var all = new HashSet<int> { 1, 2, 4 };
+            check(SelectionHierarchy.Invert(parents, geometry, all, new HashSet<int> { 0 }, () => { }).SetEquals(new[] { 4 }),
+                "a selected assembly covers its geometry descendants");
+            check(SelectionHierarchy.Invert(parents, geometry, new HashSet<int> { 1, 2 }, new HashSet<int> { 3 }, () => { })
+                .SetEquals(new[] { 1, 2, 3 }), "inversion preserves selections outside its scope");
+            try
+            {
+                SelectionHierarchy.Invert(parents, geometry, new HashSet<int> { 1 }, new HashSet<int> { 0 }, () => { });
+                check(false, "inversion rejects a scope that splits selected geometry");
+            }
+            catch (SectionException error)
+            {
+                equal("selection_scope_split", error.Code, "inversion rejects a scope that splits selected geometry");
+            }
+
             section("visibility hierarchy planning across federated roots");
             // Model 0 contains a nested branch and a sibling. Models 1 and 2
             // each contain one geometric occurrence.

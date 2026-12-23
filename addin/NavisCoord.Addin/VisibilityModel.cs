@@ -16,7 +16,7 @@ namespace NavisCoord
         private readonly Dictionary<ModelItem, int> _indices = new Dictionary<ModelItem, int>();
         private readonly List<int> _childIndices = new List<int>();
 
-        public VisibilityModel(Document document)
+        public VisibilityModel(Document document, Action checkpoint = null)
         {
             Document = document;
             var geometry = new List<bool>();
@@ -27,6 +27,7 @@ namespace NavisCoord
                 pending.Push((document.Models[model].RootItem, -1, model));
                 while (pending.Count != 0)
                 {
+                    checkpoint?.Invoke();
                     var (item, parent, childIndex) = pending.Pop();
                     var index = Items.Count;
                     Items.Add(item);

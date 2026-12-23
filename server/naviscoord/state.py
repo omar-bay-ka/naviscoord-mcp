@@ -23,6 +23,7 @@ from .analysis.pipeline import AnalysisResult
 from .bridge import Bridge
 from .model import ClashExport, Issue
 from .profile import Profile, checksum_of
+from .sessions import SessionInfo
 
 
 def profile_checksum(profile: Profile) -> str:
@@ -92,14 +93,15 @@ class SessionState:
             "profile_checksum": self.profile_id,
         }
 
-    def live_fingerprint(self, *, for_mutation: bool = False) -> tuple[str, str]:
+    def live_fingerprint(self, *, for_mutation: bool = False, session: SessionInfo | None = None) -> tuple[str, str]:
         """(fingerprint, title) of the document the bridge is pointing at."""
-        session = self.bridge.resolve(for_mutation=for_mutation)
+        fixed_session = session is not None
+        session = session or self.bridge.resolve(for_mutation=for_mutation)
         if session.document_fingerprint:
             # From the session file: free, and current as of the last time the
             # add-in refreshed it.
             return session.document_fingerprint, session.document_title
-        health = self.bridge.health()
+        health = self.bridge.call("health", session=session) if fixed_session else self.bridge.health()
         document = health.get("document") or {}
         return (
             str(health.get("document_fingerprint") or document.get("fingerprint") or ""),
@@ -187,13 +189,13 @@ class SessionState:
             )
         return result
 
-    def require_mutable(self, expected_fingerprint: str = "") -> str:
+    def require_mutable(self, expected_fingerprint: str = "", *, session: SessionInfo | None = None) -> str:
         """The fingerprint a mutation may act on, or a refusal.
 
         `for_mutation=True` on the resolve is what makes several open
         instances an error rather than a silent choice.
         """
-        live, title = self.live_fingerprint(for_mutation=True)
+        live, title = self.live_fingerprint(for_mutation=True) if session is None else self.live_fingerprint(for_mutation=True, session=session)
         if not live:
             raise StateError(
                 "No pude leer la huella del documento activo; no voy a mutar a ciegas.",

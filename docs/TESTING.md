@@ -40,6 +40,41 @@ For a large-model check, use an isolated add-in instance with copies of the inst
 
 On Navisworks Manage 2026, a federation of the Hospital Architectural, Hospital Structural, and Bathcity North samples contained 186,854 nodes. Capture took about 17 seconds, isolation preview and apply took 47 and 45 seconds, and restoration preview and apply took 26 and 49 seconds. Job status calls took at most 35 ms in that run. Isolation kept 20,158 geometry items visible by setting two root flags, and restoration returned to 86,015 visible geometry items.
 
+### Live model search and selection acceptance
+
+Launch the disposable fixture above, then run the search and selection
+acceptance script before the visibility script. Each script starts from
+the fixture's original state, so launch a fresh fixture for the second run.
+
+```powershell
+python scripts/model_search_acceptance.py "$fixture"
+```
+
+The fixture checks native measurement variants using declared source units,
+compares metric and imperial diameter strings, and exercises the
+chilled-water search, selection, isolation, coloring, and sectioning workflow.
+The script selects the fixture by the PID in its marker and validates the
+source model names before it applies changes.
+
+For the benchmark, copy the Manage sample files
+`Autodesk_Hospital_Architectural.nwc` and
+`Autodesk_Hospital_Structural.nwc` from `Samples/Quantification` into
+the fixture directory before launching it. Append `benchmark` to the
+plug-in arguments after the fixture directory and run:
+
+```powershell
+python scripts/model_search_acceptance.py "$fixture" --benchmark
+```
+
+The benchmark reports node count, search time, result bytes, the observed
+working-set change, and the maximum job-status round-trip time. It also
+checks cancellation, complete-result selection, Revit Element ID lookup,
+and native instance occurrences found in the sample. On Manage 2026, a
+run over 83,598 nodes counted the federation in 3.2 seconds and found
+5,272 keyword matches in 10.2 seconds. The first page used about 25 KiB,
+status calls took at most 29 ms, and the observed working-set change was
+50 MiB.
+
 ### Autopruebas de PowerShell
 
 Los scripts de release llevan la suya dentro, porque son la parte del sistema

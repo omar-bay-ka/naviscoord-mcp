@@ -163,7 +163,7 @@ namespace NavisCoord
         }
 
         /// <summary>Walks an index path back to the live item, or null.</summary>
-        public static ModelItem Resolve(Document doc, string pathId)
+        public static ModelItem Resolve(Document doc, string pathId, Dictionary<ModelItem, ModelItem[]> childrenCache = null)
         {
             if (string.IsNullOrWhiteSpace(pathId)) return null;
             var parts = pathId.Split('/');
@@ -173,11 +173,21 @@ namespace NavisCoord
             var current = doc.Models[modelIndex].RootItem;
             for (var i = 1; i < parts.Length && current != null; i++)
             {
-                if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var childIndex))
+                if (!int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var childIndex) || childIndex < 0)
                 {
                     return null;
                 }
-                current = current.Children.ElementAtOrDefault(childIndex);
+                if (childrenCache == null)
+                    current = current.Children.ElementAtOrDefault(childIndex);
+                else
+                {
+                    if (!childrenCache.TryGetValue(current, out var children))
+                    {
+                        children = current.Children.ToArray();
+                        childrenCache.Add(current, children);
+                    }
+                    current = childIndex < children.Length ? children[childIndex] : null;
+                }
             }
             return current;
         }

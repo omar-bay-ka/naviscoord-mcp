@@ -209,7 +209,7 @@ class Bridge:
 
     # -------------------------------------------------------- capabilities
 
-    def capabilities(self, refresh: bool = False) -> dict[str, Any]:
+    def capabilities(self, refresh: bool = False, *, session: SessionInfo | None = None) -> dict[str, Any]:
         """What the connected addin actually offers.
 
         Cached per session: the answer cannot change without the addin being
@@ -221,7 +221,7 @@ class Bridge:
         # matters is that a manifest cached under session A is never served for
         # session B.
         try:
-            current = self.snapshot().session_id
+            current = (session or self.snapshot()).session_id
         except BridgeError:
             current = self._capabilities_session
 
@@ -230,11 +230,13 @@ class Bridge:
         # against. Once a real fetch records one, a change invalidates it.
         stale = bool(self._capabilities_session) and current != self._capabilities_session
         if self._capabilities is None or refresh or stale:
-            self._capabilities = self.call("capabilities")
+            manifest = self.call("capabilities") if session is None else self.call("capabilities", session=session)
+            self._capabilities = manifest
             self._capabilities_session = current
+            return manifest
         return self._capabilities
 
-    def require(self, route: str, *, since: str | None = "0.1.2") -> None:
+    def require(self, route: str, *, since: str | None = "0.1.2", session: SessionInfo | None = None) -> None:
         """Fails with an actionable message when a route is not offered.
 
         Called before anything that a pre-registry addin lacks. Without it the
@@ -244,7 +246,8 @@ class Bridge:
         """
         version = f"{since} o posterior" if since else "una compilación que incluya esta ruta"
         try:
-            offered = self.capabilities().get("routes") or []
+            manifest = self.capabilities() if session is None else self.capabilities(session=session)
+            offered = manifest.get("routes") or []
         except BridgeError:
             # Capabilities itself is new. An addin that does not have it
             # certainly does not have whatever we were about to call.
@@ -288,6 +291,7 @@ class Bridge:
         against the same dead endpoint would only mask a real outage.
         """
         payload = dict(payload or {})
+        fixed_session = session is not None
         derived_routes = {"clash/group", "clash/status", "viewpoints/save", "appearance/color", "selection/set"}
         revision = getattr(self, "analysis_revision", "")
         if route in derived_routes and revision:
@@ -307,9 +311,9 @@ class Bridge:
         write_routes = derived_routes | {"sets/build", "sets/build_search", "clash/matrix", "clash/run",
             "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
-            "document/close", "application/exit"}
+            "document/close", "application/exit", "selection/change"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
-        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state"}
+        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state", "model/search_items"}
         section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
         is_section_write = operation.startswith("section/") and operation not in section_reads
         is_visibility_write = operation.startswith("visibility/") and operation != "visibility/get_state"
@@ -372,11 +376,11 @@ class Bridge:
                     # Only when the registry really moved. An unchanged token
                     # that was rejected is a genuine authentication failure, and
                     # replaying against the same endpoint just doubles it.
-                    if not refreshed and not mutating and self._session_changed(current):
+                    if not fixed_session and not refreshed and not mutating and self._session_changed(current):
                         refreshed = True
                         session = None
                         continue
-                    if not refreshed and mutating and self._may_retry_mutation(current):
+                    if not fixed_session and not refreshed and mutating and self._may_retry_mutation(current):
                         refreshed = True
                         session = None
                         continue
@@ -409,11 +413,11 @@ class Bridge:
                 # The connection failed, so the request may or may not have
                 # reached the addin. For a read that is harmless. For a mutation
                 # it is not, and only an idempotency key makes the replay safe.
-                if not refreshed and not mutating and self._session_changed(current):
+                if not fixed_session and not refreshed and not mutating and self._session_changed(current):
                     refreshed = True
                     session = None
                     continue
-                if not refreshed and mutating and self._may_retry_mutation(current):
+                if not fixed_session and not refreshed and mutating and self._may_retry_mutation(current):
                     refreshed = True
                     session = None
                     continue
@@ -484,12 +488,17 @@ class Bridge:
         route: str,
         payload: dict[str, Any] | None = None,
         target_id: str = "",
+        *,
+        session: SessionInfo | None = None,
     ) -> dict[str, Any]:
-        self.require("job/submit", since="0.1.2")
-        return self.call(
-            "job/submit",
-            {"route": route, "payload": payload or {}, "target_id": target_id or self.target_id},
-        )
+        if session is None:
+            self.require("job/submit", since="0.1.2")
+        else:
+            self.require("job/submit", since="0.1.2", session=session)
+        body = {"route": route, "payload": payload or {}, "target_id": target_id or self.target_id}
+        if session is None:
+            return self.call("job/submit", body)
+        return self.call("job/submit", body, session=session)
 
     def job_status(self, job_id: str) -> dict[str, Any]:
         return self.call("job/status", {"job_id": job_id})

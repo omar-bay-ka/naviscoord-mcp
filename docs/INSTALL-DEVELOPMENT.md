@@ -15,6 +15,10 @@ NavisCoord consists of **two distinct components**. Most issues arise from confu
 *   **Autodesk Navisworks:** Manage **2024, 2025, or 2026** (licensed version). The add-in compiles against your local installation; no Autodesk binaries are redistributed.
 *   **Optional .NET SDK:** Only required if you intend to **compile the add-in from source**. The projects target .NET Framework 4.8 and use `Microsoft.NETFramework.ReferenceAssemblies`.
 
+The model search and selection tools require an add-in that advertises
+`model_search_selection` in `navis_capabilities`. Check the tool reference
+for input schemas and the testing guide for the disposable live fixture.
+
 ### Note on the Launcher
 The launcher **does not** install a global Python instance. Instead, it creates a dedicated virtual environment (venv) based on the interpreter used to start it.
 *   **Path:** `%LOCALAPPDATA%\NavisCoord\runtime\py3XX-<identity>\venv`

@@ -5,6 +5,12 @@ Este proyecto sigue [SemVer](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+- Búsqueda de elementos por propiedades, texto, identificador y similitud.
+  Los resultados completos y las rutas existentes sirven como destinos de
+  selección. Las operaciones de selección incluyen vista previa, aplicación
+  verificada, ampliación jerárquica y restauración. El complemento anuncia
+  estas operaciones en `model_search_selection`.
+
 ## [1.1.2] — 2026-10-19
 
 - Binarios firmados con el certificado de HORIZUN GROUP S.A.S. (Certum). Sin

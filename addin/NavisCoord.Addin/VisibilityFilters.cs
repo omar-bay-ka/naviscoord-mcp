@@ -9,25 +9,29 @@ namespace NavisCoord
 {
     internal static partial class VisibilityTargets
     {
-        internal static Result Filter(VisibilityModel model, SectionArguments filter)
+        internal static Result Filter(VisibilityModel model, SectionArguments filter, Action checkpoint = null)
         {
             filter.Keys("any_of");
             var result = new Result();
             var groups = new List<object>();
             foreach (var rawGroup in filter.Array("any_of", 1, 12))
             {
+                checkpoint?.Invoke();
                 var group = SectionArguments.Object(rawGroup, "any_of");
                 group.Keys("all_of");
                 var criteria = group.Array("all_of", 1, 12)
                     .Select(raw => SectionArguments.Object(raw, "all_of")).ToArray();
                 var sources = new HashSet<int>(Enumerable.Range(0, model.Roots.Count));
                 foreach (var clause in criteria.Where(c => c.Text("field") == "source_model"))
+                {
+                    clause.Keys("field", "model_indices", "source_names");
                     sources.IntersectWith(ResolveSources(model, clause));
+                }
 
                 var matches = model.Sources.Select(sources.Contains).ToArray();
                 var details = new List<object>();
                 foreach (var clause in criteria.Where(c => c.Text("field") != "source_model"))
-                    details.Add(ApplyProperty(model, sources, matches, clause));
+                    details.Add(ApplyProperty(model, sources, matches, clause, checkpoint));
                 for (var i = 0; i < matches.Length; i++)
                     if (matches[i]) result.Items.Add(i);
                 groups.Add(new Dictionary<string, object>
@@ -52,9 +56,8 @@ namespace NavisCoord
                 ? source.FileName ?? "" : source.SourceFileName));
         }
 
-        private static IEnumerable<int> ResolveSources(VisibilityModel model, SectionArguments criterion)
+        internal static IEnumerable<int> ResolveSources(VisibilityModel model, SectionArguments criterion)
         {
-            criterion.Keys("field", "model_indices", "source_names");
             if (criterion.Has("model_indices") == criterion.Has("source_names"))
                 throw SectionArguments.Invalid("source_model", "either model_indices or source_names");
             if (criterion.Has("model_indices"))
@@ -73,7 +76,7 @@ namespace NavisCoord
         }
 
         private static Dictionary<string, object> ApplyProperty(VisibilityModel model, HashSet<int> sources,
-            bool[] matches, SectionArguments clause)
+            bool[] matches, SectionArguments clause, Action checkpoint)
         {
             clause.Keys("field", "category_name", "property_name", "op", "value", "value_type", "scope");
             var field = clause.Choice("field", "", "discipline", "category", "system", "level", "property");
@@ -90,7 +93,7 @@ namespace NavisCoord
 
             using (var existence = SearchCondition.HasPropertyByName(category, name))
             {
-                var present = Find(model, sources, existence);
+                var present = Find(model, sources, existence, checkpoint);
                 if (sources.Count > 0 && present.Count == 0)
                     throw new SectionException("visibility_property_missing",
                         $"Property '{category}/{name}' was not found in the selected sources.",
@@ -107,12 +110,12 @@ namespace NavisCoord
                         break;
                     case "contains":
                         using (var condition = existence.DisplayStringContains(clause.Text("value")))
-                            hits = Find(model, sources, condition);
+                            hits = Find(model, sources, condition, checkpoint);
                         break;
                     default:
                         using (var value = EqualityValue(clause.Raw("value"), type))
                         using (var condition = existence.EqualValue(value))
-                            hits = Find(model, sources, condition);
+                            hits = Find(model, sources, condition, checkpoint);
                         break;
                 }
 
@@ -140,18 +143,8 @@ namespace NavisCoord
             }
         }
 
-        private static HashSet<int> Find(VisibilityModel model, HashSet<int> sources, SearchCondition condition)
-        {
-            var result = new HashSet<int>();
-            if (sources.Count == 0) return result;
-            using (var search = new Search { PruneBelowMatch = false })
-            {
-                search.Selection.CopyFrom(sources.OrderBy(i => i).Select(i => model.Items[model.Roots[i]]));
-                search.SearchConditions.Add(condition);
-                Add(model, search.FindAll(model.Document, false), result);
-            }
-            return result;
-        }
+        private static HashSet<int> Find(VisibilityModel model, HashSet<int> sources, SearchCondition condition, Action checkpoint)
+            => ModelNativeSearch.Find(model, sources, condition, checkpoint);
 
         private static string EqualityType(SectionArguments criterion)
         {

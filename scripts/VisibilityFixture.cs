@@ -22,8 +22,9 @@ namespace NavisCoord
 
         public override int Execute(params string[] args)
         {
-            if (args.Length != 1) return 2;
+            if (args.Length < 1 || args.Length > 2 || args.Length == 2 && args[1] != "benchmark") return 2;
             var folder = Path.GetFullPath(args[0]);
+            var benchmark = args.Length == 2;
             var doc = Autodesk.Navisworks.Api.Application.ActiveDocument;
             if (!EqualsPath(doc.FileName, Path.Combine(folder, "visibility-a.stl"))) return 2;
             var pid = Process.GetCurrentProcess().Id;
@@ -31,31 +32,41 @@ namespace NavisCoord
             try
             {
                 Environment.SetEnvironmentVariable(PathPolicy.RootsEnvVar, folder);
-                doc.AppendFile(Path.Combine(folder, "visibility-b.stl"));
-                doc.AppendFile(Path.Combine(folder, "visibility-c.stl"));
-                var roots = doc.Models.RootItems.ToArray();
-                var meshes = roots.Select(root => root.Descendants.First(item => item.HasGeometry)).ToArray();
-                AddProperties(meshes[0], "Mechanical", "Chilled water");
-                AddProperties(meshes[1], "Structural", "");
-                AddProperties(meshes[2], "Mechanical", "Supply air");
-                AddClashes(doc, meshes);
-                doc.Models.SetRequired(new[] { meshes[0] }, true);
-                doc.Models.SetHidden(new[] { roots[1], meshes[1] }, true);
-                doc.Models.OverridePermanentColor(new[] { meshes[2] }, FixtureColor);
-                doc.Models.OverridePermanentTransparency(new[] { meshes[2] }, FixtureTransparency);
-                using (var selection = new ModelItemCollection())
+                VerifyMeasurementVariants();
+                if (benchmark)
                 {
-                    selection.Add(roots[0]);
-                    doc.CurrentSelection.CopyFrom(selection);
-                    doc.SelectionSets.AddCopy(new SelectionSet(selection) { DisplayName = "Explicit A" });
+                    doc.AppendFile(Path.Combine(folder, "Autodesk_Hospital_Architectural.nwc"));
+                    doc.AppendFile(Path.Combine(folder, "Autodesk_Hospital_Structural.nwc"));
+                    WriteSearchReferences(doc, folder);
                 }
-                using (var search = new Search())
+                else
                 {
-                    search.Selection.CopyFrom(new[] { roots[2] });
-                    search.SearchConditions.Add(SearchCondition.HasPropertyByDisplayName("Item", "Name"));
-                    doc.SelectionSets.AddCopy(new SelectionSet(search) { DisplayName = "Dynamic C" });
+                    doc.AppendFile(Path.Combine(folder, "visibility-b.stl"));
+                    doc.AppendFile(Path.Combine(folder, "visibility-c.stl"));
+                    var roots = doc.Models.RootItems.ToArray();
+                    var meshes = roots.Select(root => root.Descendants.First(item => item.HasGeometry)).ToArray();
+                    AddProperties(meshes[0], "Mechanical", "Chilled water", "200 mm", 3);
+                    AddProperties(meshes[1], "Structural", "", "100 mm", 2);
+                    AddProperties(meshes[2], "Mechanical", "Supply air", "7.874015748031496 in", 3);
+                    AddClashes(doc, meshes);
+                    doc.Models.SetRequired(new[] { meshes[0] }, true);
+                    doc.Models.SetHidden(new[] { roots[1], meshes[1] }, true);
+                    doc.Models.OverridePermanentColor(new[] { meshes[2] }, FixtureColor);
+                    doc.Models.OverridePermanentTransparency(new[] { meshes[2] }, FixtureTransparency);
+                    using (var selection = new ModelItemCollection())
+                    {
+                        selection.Add(roots[0]);
+                        doc.CurrentSelection.CopyFrom(selection);
+                        doc.SelectionSets.AddCopy(new SelectionSet(selection) { DisplayName = "Explicit A" });
+                    }
+                    using (var search = new Search())
+                    {
+                        search.Selection.CopyFrom(new[] { roots[2] });
+                        search.SearchConditions.Add(SearchCondition.HasPropertyByDisplayName("Item", "Name"));
+                        doc.SelectionSets.AddCopy(new SelectionSet(search) { DisplayName = "Dynamic C" });
+                    }
+                    doc.SavedViewpoints.AddCopy(new FolderItem { DisplayName = "Visibility Fixture Folder" });
                 }
-                doc.SavedViewpoints.AddCopy(new FolderItem { DisplayName = "Visibility Fixture Folder" });
 
                 _dispatcher = new UiDispatcher();
                 _bridge = new HttpBridge(_dispatcher, new Router(), 8881);
@@ -93,7 +104,57 @@ namespace NavisCoord
             }
         }
 
-        private static void AddProperties(ModelItem item, string discipline, string system)
+        private static void VerifyMeasurementVariants()
+        {
+            var numbers = new[]
+            {
+                (VariantData.FromDoubleLength(200), "mm", 1, .2),
+                (VariantData.FromDoubleLength(8), "in", 1, .2032),
+                (VariantData.FromDoubleArea(1), "ft2", 2, .09290304),
+                (VariantData.FromDoubleVolume(1), "ft3", 3, .028316846592),
+                (VariantData.FromDoubleAngle(180), "deg", 4, Math.PI)
+            };
+            foreach (var (native, unit, dimension, expected) in numbers)
+            {
+                using (native)
+                {
+                    var value = ModelProperties.Decode(native);
+                    if (ModelPredicate.MeasurementValue(value, dimension).HasValue)
+                        throw new InvalidOperationException("A native magnitude was compared before its unit was bound.");
+                    value.Unit = unit;
+                    var actual = ModelPredicate.MeasurementValue(value, dimension);
+                    if (!actual.HasValue || Math.Abs(actual.Value - expected) > 1e-12)
+                        throw new InvalidOperationException("Native measurement decoding changed the known fixture dimension.");
+                }
+            }
+        }
+
+        private static void WriteSearchReferences(Document doc, string folder)
+        {
+            NavisContext.ResetCaches();
+            var root = doc.Models[1].RootItem;
+            var candidates = root.Descendants.Where(item => item.HasGeometry).Take(4096).ToArray();
+            foreach (var item in candidates)
+            {
+                var instances = item.Instances.Where(item.IsSameInstance).Take(257).ToArray();
+                if (instances.Length < 2 || instances.Length > 256) continue;
+                var paths = instances.Select(occurrence => NavisContext.PathId(doc, occurrence)).Distinct().ToArray();
+                if (paths.Length < 2 || paths.Any(string.IsNullOrEmpty)) continue;
+                File.WriteAllLines(Path.Combine(folder, "search-instance-paths.txt"),
+                    new[] { NavisContext.PathId(doc, item) }.Concat(paths));
+                break;
+            }
+            var nativeId = root.Descendants.Take(4096).Select(item => (Item: item, Identity: ModelProperties.SourceIdentity(item)))
+                .FirstOrDefault(candidate => candidate.Identity != null && (string)candidate.Identity["kind"] == "revit_element_id");
+            if (nativeId.Item != null)
+                File.WriteAllLines(Path.Combine(folder, "search-revit-reference.txt"), new[]
+                {
+                    Convert.ToString(nativeId.Identity["value"], System.Globalization.CultureInfo.InvariantCulture),
+                    NavisContext.PathId(doc, nativeId.Item)
+                });
+        }
+
+        private static void AddProperties(ModelItem item, string discipline, string system, string diameter, int level)
         {
             var state = ComApiBridge.State;
             using (var items = new ModelItemCollection())
@@ -102,7 +163,7 @@ namespace NavisCoord
                 var path = ComApiBridge.ToInwOpSelection(items).Paths().Cast<InwOaPath>().Single();
                 var node = (InwGUIPropertyNode2)state.GetGUIPropertyNode(path, true);
                 var values = (InwOaPropertyVec)state.ObjectFactory(nwEObjectType.eObjectType_nwOaPropertyVec, null, null);
-                void Add(string name, string label, string value)
+                void Add(string name, string label, object value)
                 {
                     var property = (InwOaProperty)state.ObjectFactory(nwEObjectType.eObjectType_nwOaProperty, null, null);
                     property.name = name;
@@ -112,6 +173,8 @@ namespace NavisCoord
                 }
                 Add("FixtureTrade", "Fixture Trade", discipline);
                 if (system.Length != 0) Add("FixtureService", "Fixture Service", system);
+                Add("FixtureDiameter", "Fixture Diameter", diameter);
+                Add("FixtureLevel", "Fixture Level", level);
                 node.SetUserDefined(0, "Fixture Data", "FixtureData", values);
             }
         }

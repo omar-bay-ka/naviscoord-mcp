@@ -27,6 +27,14 @@ from naviscoord import __version__
 EXPECTED_TOOLS = {
     # session and targeting
     "navis_health",
+    "navis_get_selection",
+    "navis_search_items",
+    "navis_quick_search",
+    "navis_find_by_id",
+    "navis_find_similar_items",
+    "navis_expand_selection",
+    "navis_select_items",
+    "navis_restore_selection",
     "navis_load_profile",
     "navis_profile_info",
     "navis_reset_profile",

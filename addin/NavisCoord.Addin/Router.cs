@@ -16,9 +16,12 @@ namespace NavisCoord
         private readonly Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>> _routes;
         private readonly SectionService _sections = new SectionService();
         private readonly VisibilityService _visibility = new VisibilityService();
+        private readonly SelectionService _selection;
+        private readonly ModelQueryService _modelQuery;
 
         internal void InvalidateSectionState() => _sections.Invalidate();
         internal void InvalidateVisibilityState() => _visibility.Invalidate();
+        internal void InvalidateModelRevision() => _modelQuery.Revision.Invalidate();
 
         /// <summary>
         /// Routes that can run as a background job, and the handler to use
@@ -35,6 +38,8 @@ namespace NavisCoord
 
         public Router()
         {
+            _modelQuery = new ModelQueryService();
+            _selection = new SelectionService(_modelQuery);
             _routes = new Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>>(
                 StringComparer.OrdinalIgnoreCase)
             {
@@ -58,6 +63,9 @@ namespace NavisCoord
                 ["appearance/color_items"] = WriteHandlers.ColorItems,
                 ["appearance/reset"] = WriteHandlers.ResetAppearance,
                 ["selection/set"] = WriteHandlers.SelectItems,
+                ["selection/get"] = _selection.Read,
+                ["selection/change"] = p => _selection.Execute(p),
+                ["model/search_items"] = p => _modelQuery.Execute(p),
                 // The four ribbon steps, as tools. Same service, same result.
                 ["workflow/audit_models"] = WorkflowHandlers.AuditModels,
                 ["workflow/configure"] = WorkflowHandlers.Configure,
@@ -94,6 +102,8 @@ namespace NavisCoord
             foreach (var operation in SectionService.Reads.Concat(SectionService.Mutations))
                 _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
             _jobRoutes.Add("section/query_items", (p, j) => _sections.Execute("query_items", p, j));
+            _jobRoutes.Add("model/search_items", (p, j) => _modelQuery.Execute(p, j));
+            _jobRoutes.Add("selection/change", (p, j) => _selection.Execute(p, j));
             foreach (var operation in new[] { VisibilityService.Read }.Concat(RouteContracts.VisibilityMutations))
             {
                 _routes.Add("visibility/" + operation, p => _visibility.Execute(operation, p));
@@ -161,6 +171,14 @@ namespace NavisCoord
                 .ToList();
             capabilities["document"] = DocumentContext.Describe(doc, includePath: true);
             capabilities["sectioning"] = SectionService.Describe();
+            capabilities["model_search_selection"] = new Dictionary<string, object>
+            {
+                ["version"] = 1,
+                ["model_revision"] = open ? _modelQuery.Revision.Current(doc) : null,
+                ["max_page_size"] = 200,
+                ["max_result_paths"] = ModelQueryService.MaxMatches,
+                ["measurement_comparisons"] = new[] { "explicit_unit_text", "declared_source_unit" }
+            };
             capabilities["visibility"] = new Dictionary<string, object>
             {
                 ["core"] = true, ["filter_preview"] = true,

@@ -85,7 +85,7 @@ namespace NavisCoord
 
         internal static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-        internal static Result Sets(VisibilityModel model, SectionArguments args)
+        internal static Result Sets(VisibilityModel model, SectionArguments args, Action checkpoint = null)
         {
             var result = new Result();
             var summaries = new List<object>();
@@ -115,7 +115,18 @@ namespace NavisCoord
                 if (set == null) throw new SectionException("set_not_found", "The saved set was not found in the active document.");
                 if (!resolved.Add(set.Guid)) continue;
                 var members = new HashSet<int>();
-                Add(model, set.GetSelectedItems(model.Document), members);
+                if (checkpoint != null && set.HasSearch)
+                    {
+                        foreach (var item in set.Search.FindIncremental(model.Document, false))
+                        {
+                            checkpoint();
+                            var index = model.Index(item);
+                            if (index < 0) throw new SectionException("unresolved_items", "A search set member is detached.");
+                            members.Add(index);
+                        }
+                    }
+                    else Add(model, set.GetSelectedItems(model.Document), members);
+                    checkpoint?.Invoke();
                 membership.Add(new object[] { set.Guid.ToString(), members.OrderBy(i => i).ToArray() });
                 summaries.Add(new Dictionary<string, object>
                 {
