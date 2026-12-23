@@ -75,6 +75,26 @@ run over 83,598 nodes counted the federation in 3.2 seconds and found
 status calls took at most 29 ms, and the observed working-set change was
 50 MiB.
 
+### Live model interrogation acceptance
+
+Use the disposable visibility fixture build above. Append `interrogation` after the fixture directory in the plug-in arguments, then run the source acceptance script after `visibility-bridge.txt` appears.
+
+```powershell
+python scripts/interrogation_acceptance.py "$fixture"
+```
+
+This mode adds a local fixture property on an ancestor, one inert HTTPS reference and a translated geometry item. It tests native value decoding, scoped properties and schema, full-result table and statistics, missing-value filtering, ancestry, bounds, comparison, hyperlinks, stale revisions, and the clash-export handoff. Before applying fixture changes, it checks that interrogation preserved selection, visibility, clipping and the document’s modified flag. It then applies guarded selection, isolation, sectioning and appearance changes and saves a fixture viewpoint. The script closes the disposable process unless `--keep-open` is supplied.
+
+For a larger read, launch the same fixture in the existing `benchmark` mode with copies of both Autodesk Hospital sample NWC files. Run the interrogation benchmark against that fixture.
+
+```powershell
+python scripts/interrogation_acceptance.py "$fixture" --benchmark
+```
+
+The script runs three projected table jobs against a complete search result and reports inspected objects, wall time, first-page bytes and the longest status call. A Manage 2026 run inspected 1,167 objects. The three jobs took 2.90 s, 0.59 s and 1.03 s. Status calls took at most 28 ms and the largest first page was about 10.3 KiB. Run benchmark trials on the release workstation before using them as thresholds.
+
+With both disposable sessions open, a cursor and an explicit path request from the first session were rejected on the second. A read job submitted to the second session was cancelled in read-only mode after retargeting the first. The Manage 2026 event probe logs revision observations in `interrogation-revision-events.txt`. Neither item transform overrides nor user-property edits advanced the revision in the fixture. Use a new initial call to see edits made after a timestamped capture. Additional release checks in the [implementation plan](MODEL-INTERROGATION-PLAN.md) cover the 2024 and 2025 builds, importer-specific property units, additional localizations, verified grid levels, and external property providers.
+
 ### Autopruebas de PowerShell
 
 Los scripts de release llevan la suya dentro, porque son la parte del sistema

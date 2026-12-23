@@ -102,9 +102,10 @@ namespace NavisCoord
         /// blank identity, the analysis reads that as an element clashing
         /// with itself, and a 9,676-clash model reports zero problems.
         /// </remarks>
-        public static string PathId(Document doc, ModelItem item)
+        public static string PathId(Document doc, ModelItem item, Action checkpoint = null)
         {
             if (item == null) return string.Empty;
+            checkpoint?.Invoke();
             if (PathCache.TryGetValue(item, out var cached)) return cached;
 
             string path;
@@ -119,14 +120,14 @@ namespace NavisCoord
             }
             else
             {
-                var parentPath = PathId(doc, parent);
+                var parentPath = PathId(doc, parent, checkpoint);
                 if (parentPath.Length == 0)
                 {
                     path = string.Empty;
                 }
                 else
                 {
-                    var index = IndexOfChild(parent, item);
+                    var index = IndexOfChild(parent, item, checkpoint);
                     path = index < 0
                         ? string.Empty
                         : parentPath + "/" + index.ToString(CultureInfo.InvariantCulture);
@@ -146,7 +147,7 @@ namespace NavisCoord
             return -1;
         }
 
-        private static int IndexOfChild(ModelItem parent, ModelItem child)
+        private static int IndexOfChild(ModelItem parent, ModelItem child, Action checkpoint = null)
         {
             if (!ChildIndexCache.TryGetValue(parent, out var map))
             {
@@ -154,6 +155,7 @@ namespace NavisCoord
                 var index = 0;
                 foreach (var candidate in parent.Children)
                 {
+                    checkpoint?.Invoke();
                     map[candidate] = index;
                     index++;
                 }

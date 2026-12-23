@@ -90,6 +90,8 @@
     <Compile Include="BoundaryTests.cs" />
     <Compile Include="SectionTests.cs" />
     <Compile Include="VisibilityTests.cs" />
+    <Compile Include="InterrogationTests.cs" />
+    <Compile Include="..\NavisCoord.Addin\InterrogationAnalysis.cs" Link="InterrogationAnalysis.cs" />
     <Compile Include="..\NavisCoord.Addin\SelectionHierarchy.cs" Link="SelectionHierarchy.cs" />
     <Compile Include="..\NavisCoord.Addin\VisibilityPlanning.cs" Link="VisibilityPlanning.cs" />
     <Compile Include="..\NavisCoord.Addin\SectionGeometry.cs" Link="SectionGeometry.cs" />

@@ -280,6 +280,8 @@ def call(state: Any, operation: str, values: dict[str, Any], *, write: bool = Fa
     body = payload(values)
     if write:
         body["expected_document_fingerprint"] = state.require_mutable(values.get("expected_document_fingerprint", ""))
+    if "expected_model_revision" in body:
+        state.bridge.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
     state.bridge.require(route, since="the sectioning-enabled add-in")
     try:
         return state.bridge.call(route, body, mutating=write)

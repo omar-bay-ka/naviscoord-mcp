@@ -534,7 +534,8 @@ namespace NavisCoord
             // used to go out as 200, and the Python client raises on status
             // codes — so a refusal arrived as a successful call.
             var answer = Decorate(outcome.Value, outcome.WaitedMs);
-            if (route == "model/search_items" || route == "selection/get") answer["target_id"] = _sessionId;
+            if (route == "model/search_items" || route == "selection/get" || route == "clash/export" || route == InterrogationService.Route)
+                answer["target_id"] = _sessionId;
             TryRespond(context, HttpStatus.For(answer), answer);
             if (exitAfterResponse)
             {
@@ -750,7 +751,8 @@ namespace NavisCoord
         {
             var route = Json.Str(payload, "route");
             var handler = _router.JobHandler(route);
-            if (handler == null)
+            var interrogation = string.Equals(route, InterrogationService.Route, StringComparison.OrdinalIgnoreCase);
+            if (handler == null && !interrogation)
             {
                 return Error("unsupported_job_route",
                     "La ruta '" + route + "' no se puede ejecutar como trabajo. " +
@@ -775,6 +777,10 @@ namespace NavisCoord
                 .Invoke(() => DocumentContext.Fingerprint(Autodesk.Navisworks.Api.Application.ActiveDocument),
                     TimeSpan.FromSeconds(20));
             var currentFingerprint = fingerprint.Ok ? fingerprint.Value : string.Empty;
+            if (interrogation && !fingerprint.Ok)
+                return Error("dispatcher_busy", "The inspection could not validate the active document before queuing.");
+            if (interrogation && Json.Str(payload, "target_id") != _sessionId)
+                return Error("target_mismatch", "The inspection job belongs to a different Navisworks session.");
 
             var profile = ProfileStore.Active();
             var request = new JobRequest(
@@ -801,6 +807,7 @@ namespace NavisCoord
                 request,
                 j =>
                 {
+                    if (interrogation) return _router.Interrogation.ExecuteJob(request.Payload, j, _dispatcher);
                     // Re-validated on the UI thread, immediately before the
                     // handler runs. Being right at submit does not authorise a
                     // mutation twenty minutes later on a document the operator

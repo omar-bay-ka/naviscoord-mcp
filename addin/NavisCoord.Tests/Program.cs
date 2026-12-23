@@ -61,6 +61,7 @@ namespace NavisCoord.Tests
             BoundaryTests.Run(Section, Eq, Check);
             SectionTests.Run(Section, Eq, Check);
             VisibilityTests.Run(Section, Eq, Check);
+            InterrogationTests.Run(Section, Eq, Check);
             AppearanceTests.Run(Section, Eq, Check);
             ProfileSemanticsTests.Run(Section, Eq, Check);
             ProfileContractTests.Run(Section, Eq, Check);

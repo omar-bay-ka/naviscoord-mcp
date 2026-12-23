@@ -238,6 +238,9 @@ namespace NavisCoord
             Read(table, "model/search_items", ReadClass.IncompatibleWithMutation);
             table["model/search_items"].SupportsJob = true;
             table["model/search_items"].Cancellable = true;
+            Read(table, "model/interrogate", ReadClass.IncompatibleWithMutation);
+            table["model/interrogate"].SupportsJob = true;
+            table["model/interrogate"].Cancellable = true;
             table["visibility/get_state"].SupportsJob = true;
 
             // Audit only measures; it changes nothing.

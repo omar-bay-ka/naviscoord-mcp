@@ -7,9 +7,18 @@ namespace NavisCoord
     {
         private Document _document;
         private string _epoch = Guid.NewGuid().ToString("N");
-        private long _model, _selection, _sets;
+        private long _model, _selection, _sets, _grids, _hyperlinks;
         public long Selection => _selection;
         public long Sets => _sets;
+        public long Grids => _grids;
+        public long Hyperlinks => _hyperlinks;
+
+        internal static void ValidateReference(ModelRevision revision, Document doc, SectionArguments args)
+        {
+            if (args.Has("expected_model_revision") &&
+                (revision == null || args.Text("expected_model_revision") != revision.Current(doc)))
+                throw new SectionException("model_revision_changed", "The item paths belong to a different model revision.");
+        }
 
         public void Invalidate()
         {
@@ -40,6 +49,8 @@ namespace NavisCoord
                 doc.UnitsChanged += ModelChanged;
                 doc.CurrentSelection.Changed += SelectionChanged;
                 doc.SelectionSets.Changed += SetsChanged;
+                doc.Grids.Changed += GridsChanged;
+                doc.Hyperlinks.Changed += HyperlinksChanged;
             }
             else
             {
@@ -51,11 +62,15 @@ namespace NavisCoord
                 doc.UnitsChanged -= ModelChanged;
                 doc.CurrentSelection.Changed -= SelectionChanged;
                 doc.SelectionSets.Changed -= SetsChanged;
+                doc.Grids.Changed -= GridsChanged;
+                doc.Hyperlinks.Changed -= HyperlinksChanged;
             }
         }
 
         private void ModelChanged(object sender, EventArgs args) { _model++; }
         private void SelectionChanged(object sender, EventArgs args) { _selection++; }
         private void SetsChanged(object sender, EventArgs args) { _sets++; }
+        private void GridsChanged(object sender, EventArgs args) { _grids++; }
+        private void HyperlinksChanged(object sender, EventArgs args) { _hyperlinks++; }
     }
 }

@@ -21,6 +21,9 @@ namespace NavisCoord
         private Document _document;
         private string _scope, _fingerprint;
         private int _stateBytes;
+        private readonly ModelRevision _revision;
+
+        internal VisibilityService(ModelRevision revision = null) { _revision = revision; }
 
         internal const string Read = "get_state";
         internal long Generation => Volatile.Read(ref _generation);
@@ -83,6 +86,7 @@ namespace NavisCoord
                     replay.Remove("visibility_request");
                     return replay;
                 }
+                ModelRevision.ValidateReference(_revision, doc, args);
                 if (write && !dryRun && !_plans.ContainsKey(planId))
                     throw new SectionException("visibility_plan_required",
                         "Apply an existing preview using its plan_id. The plan may have expired or come from another document.");
@@ -163,7 +167,7 @@ namespace NavisCoord
                 case Read: args.Keys("path_ids", "capture", "expected_document_fingerprint"); break;
                 case "hide_items":
                 case "show_items": args.Keys(common.Concat(new[] { "targets" }).ToArray()); break;
-                case "isolate_items": args.Keys(common.Concat(new[] { "targets", "mode" }).ToArray()); break;
+                case "isolate_items": args.Keys(common.Concat(new[] { "targets", "mode", "expected_model_revision" }).ToArray()); break;
                 case "isolate_by_filter": args.Keys(common.Concat(new[] { "filter", "mode" }).ToArray()); break;
                 case "isolate_by_set": args.Keys(common.Concat(new[] { "sets", "mode" }).ToArray()); break;
                 case "isolate_clash": args.Keys(common.Concat(new[] { "clash", "mode" }).ToArray()); break;

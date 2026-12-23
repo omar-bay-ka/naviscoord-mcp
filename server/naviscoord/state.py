@@ -73,6 +73,8 @@ class SessionState:
     target_id: str = ""
     document_fingerprint: str = ""
     analysis_revision: str = ""
+    export_model_revision: str = ""
+    export_target_id: str = ""
     document_title: str = ""
     profile_id: str = ""
 
@@ -125,6 +127,8 @@ class SessionState:
     def forget_derived(self) -> None:
         """Drops everything computed from a document or profile."""
         self.analysis_revision = ""
+        self.export_model_revision = ""
+        self.export_target_id = ""
         self.bridge.analysis_revision = ""
         self.export = None
         self.result = None

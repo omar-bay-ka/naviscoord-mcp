@@ -103,15 +103,22 @@ namespace NavisCoord
             result["total_items"] = items.Length;
         }
 
-        private static SectionBounds ItemBounds(ModelItem item, double scale, bool includeHidden = true)
+        internal static SectionBounds ItemBounds(ModelItem item, double scale, bool includeHidden = true)
         {
-            var bounds = includeHidden ? item.BoundingBox(false) : NavisContext.SafeBoundingBox(item);
+            var bounds = ReadItemBounds(item, scale, includeHidden ? false : (bool?)null);
+            if (bounds == null) throw new SectionException("no_geometry", "A target item has no model bounds.");
+            return bounds;
+        }
+
+        internal static SectionBounds ReadItemBounds(ModelItem item, double scale, bool? ignoreHidden)
+        {
+            var bounds = ignoreHidden.HasValue ? item.BoundingBox(ignoreHidden.Value) : NavisContext.SafeBoundingBox(item);
             if (bounds == null || bounds.IsEmpty)
-                throw new SectionException("no_geometry", "A target item has no model bounds.");
+                return null;
             return new SectionBounds(Vec(bounds.Min) * scale, Vec(bounds.Max) * scale);
         }
 
-        private static SectionBounds Union(IReadOnlyList<SectionBounds> bounds)
+        internal static SectionBounds Union(IReadOnlyList<SectionBounds> bounds)
         {
             if (bounds.Count == 0) throw new SectionException("no_geometry", "There are no usable target bounds.");
             return new SectionBounds(new SectionVector(bounds.Min(b => b.Min.X), bounds.Min(b => b.Min.Y), bounds.Min(b => b.Min.Z)),
@@ -229,6 +236,50 @@ namespace NavisCoord
                     }).ToArray()
                 }).ToArray(),
                 ["warnings"] = systems.Length == 0 ? new[] { "no_grid_systems" } : new[] { "grid_source_ownership_unavailable" }
+            };
+        }
+
+        internal object ItemGridContext(Document doc, SectionBounds bounds, string requestedSystem)
+        {
+            Bind(doc);
+            var scale = UnitConversion.ScaleFactor(doc.Units, Units.Meters);
+            var systems = References(doc, scale);
+            var candidates = systems.Where(system => requestedSystem == null || system.Id == requestedSystem).ToArray();
+            if (candidates.Length != 1)
+                return new Dictionary<string, object>
+                {
+                    ["status"] = candidates.Length > 1 ? "ambiguous_grid_system" : "grid_system_unavailable",
+                    ["candidates"] = systems.Take(32).Select(system => ReferenceCandidate(system.Id, system.System.DisplayName, system.Id)).ToArray()
+                };
+            var selected = candidates[0];
+            var up = GridUp(selected.System);
+            if (up.MaxAbs == 0) return InterrogationProperties.Status("unverified_grid_up");
+            var heights = bounds.Corners().Select(point => up.Dot(point)).ToArray();
+            var levels = selected.Levels.Where(level => level.Elevation.HasValue).OrderBy(level => level.Elevation).ToArray();
+            var bands = levels.Select((level, i) => new
+            {
+                level.Id, level.Name, Low = level.Elevation.Value,
+                High = i + 1 < levels.Length ? levels[i + 1].Elevation : null
+            }).Where(band => heights.Max() >= band.Low && heights.Min() <= (band.High ?? double.PositiveInfinity))
+                .Select(band => new Dictionary<string, object>
+                {
+                    ["id"] = band.Id, ["name"] = band.Name, ["lower_elevation_m"] = band.Low,
+                    ["upper_elevation_m"] = band.High
+                }).ToArray();
+            var center = bounds.Center * (1 / scale);
+            var crossing = selected.System.ClosestIntersection(new Point3D(center.X, center.Y, center.Z));
+            var point = crossing?.Position == null ? (SectionVector?)null : Vec(crossing.Position) * scale;
+            var nearest = crossing == null ? null : new Dictionary<string, object>
+            {
+                ["label"] = crossing.DisplayName, ["point_m"] = point?.Json(),
+                ["distance_m"] = point.HasValue ? (double?)Math.Sqrt((point.Value - bounds.Center).Dot(point.Value - bounds.Center)) : null
+            };
+            return new Dictionary<string, object>
+            {
+                ["status"] = "inferred", ["basis"] = "axis_aligned_bounds", ["grid_system_id"] = selected.Id,
+                ["grid_system_name"] = selected.System.DisplayName, ["level_candidates"] = bands,
+                ["unverified_level_count"] = selected.Levels.Length - levels.Length,
+                ["nearest_intersection_from_bounds_center"] = nearest
             };
         }
 

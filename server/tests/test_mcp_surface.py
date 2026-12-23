@@ -35,6 +35,15 @@ EXPECTED_TOOLS = {
     "navis_expand_selection",
     "navis_select_items",
     "navis_restore_selection",
+    "navis_get_item_details",
+    "navis_get_item_properties",
+    "navis_get_property_schema",
+    "navis_get_item_hierarchy",
+    "navis_get_item_bounds",
+    "navis_get_property_table",
+    "navis_get_property_statistics",
+    "navis_compare_item_properties",
+    "navis_get_item_links",
     "navis_load_profile",
     "navis_profile_info",
     "navis_reset_profile",
@@ -315,12 +324,11 @@ def test_no_writing_tool_claims_to_be_read_only(tools):
     """The annotation failure that actually costs something.
 
     A write announced as read-only is a write the client is entitled to
-    perform without asking anyone. The witnesses are the two guards this
-    server puts on every mutation — `expected_document_fingerprint` and
-    `dry_run` — so the check follows whatever gets added later instead of a
-    list somebody has to remember to update.
+    perform without asking anyone. A dry-run input witnesses a mutation. The
+    fingerprint input also appears on revision-guarded reads.
     """
     for tool in tools:
         properties = set(_schema(tool).get("properties") or {})
-        if {"expected_document_fingerprint", "dry_run"} & properties:
+        # A revision-guarded read may also require an expected fingerprint.
+        if "dry_run" in properties:
             assert not _read_only(tool.annotations), f"{tool.name} escribe y se declara de solo lectura"

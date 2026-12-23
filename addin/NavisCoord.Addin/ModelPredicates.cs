@@ -152,13 +152,7 @@ namespace NavisCoord
         {
             if (value.Data is string text && value.Type == "text")
             {
-                if (text.Length > 512) return null;
-                var parsed = Measurement.Match(text);
-                if (parsed.Success && TryReal(parsed.Groups[1].Value, out var magnitude) &&
-                    Units.TryGetValue(parsed.Groups[2].Value.Replace('²', '2').Replace('³', '3'), out var unit) &&
-                    unit.Dimension == dimension && Finite(magnitude * unit.Factor))
-                    return magnitude * unit.Factor;
-                return null;
+                return TryMeasurementText(text, dimension, out _, out var normalized) ? normalized : (double?)null;
             }
             if (value.Data is double raw && value.Unit != null && Units.TryGetValue(value.Unit, out var source) &&
                 source.Dimension == dimension && MeasurementDimension(value.Type) == dimension)
@@ -167,6 +161,43 @@ namespace NavisCoord
                 if (!double.IsNaN(scaled) && !double.IsInfinity(scaled)) return scaled;
             }
             return null;
+        }
+
+        internal static bool TryMeasurementText(string text, int dimension, out string unit, out double normalized)
+        {
+            unit = null;
+            normalized = 0;
+            if (text == null || text.Length > 512) return false;
+            var parsed = Measurement.Match(text);
+            if (!parsed.Success || !TryReal(parsed.Groups[1].Value, out var magnitude) ||
+                !UnitScale(parsed.Groups[2].Value, out var parsedDimension, out var factor) ||
+                parsedDimension != dimension || !Finite(magnitude * factor)) return false;
+            unit = parsed.Groups[2].Value;
+            normalized = magnitude * factor;
+            return true;
+        }
+
+        internal static bool UnitScale(string name, out int dimension, out double factor)
+        {
+            dimension = 0;
+            factor = 0;
+            if (name == null || !Units.TryGetValue(name.Replace('\u00b2', '2').Replace('\u00b3', '3'), out var unit))
+                return false;
+            dimension = unit.Dimension;
+            factor = unit.Factor;
+            return true;
+        }
+
+        internal static string NormalizedUnit(int dimension)
+        {
+            switch (dimension)
+            {
+                case 1: return "m";
+                case 2: return "m2";
+                case 3: return "m3";
+                case 4: return "rad";
+                default: return null;
+            }
         }
 
         private static bool TryNumber(object value, out decimal number)

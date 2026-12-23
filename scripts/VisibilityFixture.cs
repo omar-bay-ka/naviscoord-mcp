@@ -22,9 +22,10 @@ namespace NavisCoord
 
         public override int Execute(params string[] args)
         {
-            if (args.Length < 1 || args.Length > 2 || args.Length == 2 && args[1] != "benchmark") return 2;
+            if (args.Length < 1 || args.Length > 2 || args.Length == 2 && args[1] != "benchmark" && args[1] != "interrogation") return 2;
             var folder = Path.GetFullPath(args[0]);
-            var benchmark = args.Length == 2;
+            var benchmark = args.Length == 2 && args[1] == "benchmark";
+            var interrogation = args.Length == 2 && args[1] == "interrogation";
             var doc = Autodesk.Navisworks.Api.Application.ActiveDocument;
             if (!EqualsPath(doc.FileName, Path.Combine(folder, "visibility-a.stl"))) return 2;
             var pid = Process.GetCurrentProcess().Id;
@@ -48,6 +49,28 @@ namespace NavisCoord
                     AddProperties(meshes[0], "Mechanical", "Chilled water", "200 mm", 3);
                     AddProperties(meshes[1], "Structural", "", "100 mm", 2);
                     AddProperties(meshes[2], "Mechanical", "Supply air", "7.874015748031496 in", 3);
+                    if (interrogation)
+                    {
+                        VerifyInterrogationVariants();
+                        var revision = new ModelRevision();
+                        var beforeTransform = revision.Current(doc);
+                        doc.Models.OverridePermanentTransform(new[] { meshes[2] },
+                            Transform3D.CreateTranslation(new Vector3D(100, 0, 0)), false);
+                        var afterTransform = revision.Current(doc);
+                        AddFixtureProperties(roots[0], "Fixture Ancestor", "FixtureAncestor",
+                            ("FixtureAssembly", "Fixture Assembly", "Assembly A"));
+                        var afterProperty = revision.Current(doc);
+                        File.WriteAllLines(Path.Combine(folder, "interrogation-revision-events.txt"), new[]
+                        {
+                            "item_transform_observed=" + (beforeTransform != afterTransform),
+                            "custom_property_observed=" + (afterTransform != afterProperty)
+                        });
+                        using (var links = new HyperlinkCollection())
+                        {
+                            links.Add(new Hyperlink("Equipment sheet", "https://example.invalid/equipment.pdf"));
+                            doc.Hyperlinks.SetHyperlinks(meshes[0], links);
+                        }
+                    }
                     AddClashes(doc, meshes);
                     doc.Models.SetRequired(new[] { meshes[0] }, true);
                     doc.Models.SetHidden(new[] { roots[1], meshes[1] }, true);
@@ -129,6 +152,31 @@ namespace NavisCoord
             }
         }
 
+        private static void VerifyInterrogationVariants()
+        {
+            var variants = new[]
+            {
+                (VariantData.FromNone(), "null_value", (object)null),
+                (VariantData.FromDisplayString(""), "empty", ""),
+                (VariantData.FromInt32(0), "available", 0),
+                (VariantData.FromNat32(4294967295U), "available", 4294967295L),
+                (VariantData.FromNat64(ulong.MaxValue), "available", "18446744073709551615"),
+                (VariantData.FromInt64(long.MinValue), "available", "-9223372036854775808"),
+                (VariantData.FromBoolean(false), "available", false),
+                (VariantData.FromPoint3D(1, 2, 3), "available", new[] { 1.0, 2.0, 3.0 })
+            };
+            foreach (var (data, status, value) in variants)
+            {
+                using (data)
+                {
+                    var result = new InterrogationProperties.Observation();
+                    InterrogationProperties.Decode(result, data);
+                    if (result.Status != status || Json.Write(result.Raw) != Json.Write(value))
+                        throw new InvalidOperationException("A native inspection variant lost its type or value.");
+                }
+            }
+        }
+
         private static void WriteSearchReferences(Document doc, string folder)
         {
             NavisContext.ResetCaches();
@@ -156,6 +204,18 @@ namespace NavisCoord
 
         private static void AddProperties(ModelItem item, string discipline, string system, string diameter, int level)
         {
+            var values = new System.Collections.Generic.List<(string, string, object)>
+            {
+                ("FixtureTrade", "Fixture Trade", discipline), ("FixtureDiameter", "Fixture Diameter", diameter),
+                ("FixtureLevel", "Fixture Level", level)
+            };
+            if (system.Length != 0) values.Add(("FixtureService", "Fixture Service", system));
+            AddFixtureProperties(item, "Fixture Data", "FixtureData", values.ToArray());
+        }
+
+        private static void AddFixtureProperties(ModelItem item, string category, string key,
+            params (string Name, string Label, object Value)[] fields)
+        {
             var state = ComApiBridge.State;
             using (var items = new ModelItemCollection())
             {
@@ -163,7 +223,7 @@ namespace NavisCoord
                 var path = ComApiBridge.ToInwOpSelection(items).Paths().Cast<InwOaPath>().Single();
                 var node = (InwGUIPropertyNode2)state.GetGUIPropertyNode(path, true);
                 var values = (InwOaPropertyVec)state.ObjectFactory(nwEObjectType.eObjectType_nwOaPropertyVec, null, null);
-                void Add(string name, string label, object value)
+                foreach (var (name, label, value) in fields)
                 {
                     var property = (InwOaProperty)state.ObjectFactory(nwEObjectType.eObjectType_nwOaProperty, null, null);
                     property.name = name;
@@ -171,11 +231,7 @@ namespace NavisCoord
                     property.value = value;
                     values.Properties().Add(property);
                 }
-                Add("FixtureTrade", "Fixture Trade", discipline);
-                if (system.Length != 0) Add("FixtureService", "Fixture Service", system);
-                Add("FixtureDiameter", "Fixture Diameter", diameter);
-                Add("FixtureLevel", "Fixture Level", level);
-                node.SetUserDefined(0, "Fixture Data", "FixtureData", values);
+                node.SetUserDefined(0, category, key, values);
             }
         }
 

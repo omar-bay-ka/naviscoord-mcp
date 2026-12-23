@@ -1,6 +1,6 @@
 # NavisCoord tool reference
 
-88 tools generated from the registered server. Names and input schemas are authoritative.
+97 tools generated from the registered server. Names and input schemas are authoritative.
 
 Document mutations check the intended document fingerprint. Where a tool exposes `dry_run`, inspect the preview before execution.
 
@@ -825,12 +825,596 @@ idempotency_key solo para reintentar la misma aplicación.
       "default": "",
       "title": "Idempotency Key",
       "type": "string"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
     }
   },
   "required": [
     "color"
   ],
   "title": "navis_color_itemsArguments",
+  "type": "object"
+}
+```
+
+## `navis_compare_item_properties`
+
+Compare the same exact bindings on two or more resolved items. Tolerances apply only to verified compatible values.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/PropertyBinding"
+        },
+        "dimensionless": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimensionless"
+        },
+        "model_bindings": {
+          "anyOf": [
+            {
+              "patternProperties": {
+                "^(0|[1-9][0-9]*)$": {
+                  "$ref": "#/$defs/PropertyBinding"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Bindings"
+        }
+      },
+      "required": [
+        "key",
+        "binding"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "ComparisonOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "all_comparable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "All Comparable"
+        },
+        "absolute_tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tolerance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "relative_tolerance": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relative Tolerance"
+        },
+        "case_sensitive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case Sensitive"
+        },
+        "baseline_path_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Baseline Path Id"
+        }
+      },
+      "title": "ComparisonOptions",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    },
+    "Tolerance": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "minimum": 0,
+          "title": "Value",
+          "type": "number"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Tolerance",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ComparisonOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "columns": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Columns"
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_compare_item_propertiesArguments",
   "type": "object"
 }
 ```
@@ -1885,6 +2469,3747 @@ Match verified properties or native instance relationships against explicit refe
     }
   },
   "title": "navis_find_similar_itemsArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_item_bounds`
+
+Read approximate axis-aligned item or combined bounds in federation world metres, with elevation where up is defined.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "BoundsOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Hidden"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "individual",
+                "combined",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        }
+      },
+      "title": "BoundsOptions",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BoundsOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_item_boundsArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_item_details`
+
+Read selected or referenced item identity, source, node flags and optional evidence-backed engineering context.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "DetailOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_context": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Context"
+        },
+        "include_file_reference": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include File Reference"
+        },
+        "context_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "discipline",
+                  "category",
+                  "building",
+                  "zone",
+                  "level",
+                  "grid",
+                  "room",
+                  "system",
+                  "assembly",
+                  "family",
+                  "type",
+                  "source_model",
+                  "classification",
+                  "revit_unique_id",
+                  "ifc_global_id",
+                  "revit_element_id",
+                  "autocad_handle"
+                ],
+                "type": "string"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Fields"
+        },
+        "property_mappings": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/PropertyBinding"
+              },
+              "propertyNames": {
+                "enum": [
+                  "discipline",
+                  "category",
+                  "building",
+                  "zone",
+                  "level",
+                  "grid",
+                  "room",
+                  "system",
+                  "assembly",
+                  "family",
+                  "type",
+                  "source_model",
+                  "classification",
+                  "revit_unique_id",
+                  "ifc_global_id",
+                  "revit_element_id",
+                  "autocad_handle"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Property Mappings"
+        },
+        "include_spatial_inference": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Spatial Inference"
+        },
+        "grid_system_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grid System Id"
+        }
+      },
+      "title": "DetailOptions",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DetailOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_item_detailsArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_item_hierarchy`
+
+Read bounded model-tree relationships and return canonical paths without changing the selection.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "HierarchyOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "relationships": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "parent",
+                  "ancestors",
+                  "children",
+                  "descendants",
+                  "siblings",
+                  "source_root",
+                  "full_path"
+                ],
+                "type": "string"
+              },
+              "maxItems": 7,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Relationships"
+        },
+        "max_depth": {
+          "anyOf": [
+            {
+              "maximum": 128,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Depth"
+        },
+        "max_nodes": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Nodes"
+        }
+      },
+      "title": "HierarchyOptions",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HierarchyOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_item_hierarchyArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_item_links`
+
+Read native attached links and explicitly mapped reference properties as inert metadata.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "LinkOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "reference_properties": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PropertyBinding"
+              },
+              "maxItems": 16,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Properties"
+        }
+      },
+      "title": "LinkOptions",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LinkOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_item_linksArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_item_properties`
+
+Read typed properties and their origin paths. Filter by exact catalog bindings or categories and opt into ancestor or internal properties.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "DefinitionOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "properties": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PropertyBinding"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Properties"
+        }
+      },
+      "title": "DefinitionOptions",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DefinitionOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_item_propertiesArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_property_schema`
+
+Inspect a scoped property's observed definitions, types, units, coverage and sample values.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "SchemaOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "properties": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PropertyBinding"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Properties"
+        },
+        "sample_size": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Size"
+        },
+        "samples_per_property": {
+          "anyOf": [
+            {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Samples Per Property"
+        }
+      },
+      "title": "SchemaOptions",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SchemaOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_property_schemaArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_property_statistics`
+
+Calculate counts, frequencies and compatible numeric summaries over a complete scope or an explicit sample.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/PropertyBinding"
+        },
+        "dimensionless": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimensionless"
+        },
+        "model_bindings": {
+          "anyOf": [
+            {
+              "patternProperties": {
+                "^(0|[1-9][0-9]*)$": {
+                  "$ref": "#/$defs/PropertyBinding"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Bindings"
+        }
+      },
+      "required": [
+        "key",
+        "binding"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    },
+    "StatisticsOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 4,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group By"
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "frequency",
+                  "min",
+                  "max",
+                  "sum",
+                  "average"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metrics"
+        },
+        "additive_columns": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Additive Columns"
+        },
+        "average_columns": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Average Columns"
+        },
+        "allow_overlapping_nodes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allow Overlapping Nodes"
+        },
+        "top_values": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Top Values"
+        },
+        "references_per_group": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "References Per Group"
+        },
+        "sample_size": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Size"
+        },
+        "whitespace_is_empty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Whitespace Is Empty"
+        }
+      },
+      "title": "StatisticsOptions",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StatisticsOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "columns": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Columns"
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_property_statisticsArguments",
+  "type": "object"
+}
+```
+
+## `navis_get_property_table`
+
+Project named columns over a complete scope with typed cells, missing states and coverage.
+
+Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+
+```json
+{
+  "$defs": {
+    "Column": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/PropertyBinding"
+        },
+        "dimensionless": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimensionless"
+        },
+        "model_bindings": {
+          "anyOf": [
+            {
+              "patternProperties": {
+                "^(0|[1-9][0-9]*)$": {
+                  "$ref": "#/$defs/PropertyBinding"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Bindings"
+        }
+      },
+      "required": [
+        "key",
+        "binding"
+      ],
+      "title": "Column",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "current_selection",
+          "enum": [
+            "current_selection",
+            "paths",
+            "result",
+            "saved_sets",
+            "sources"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "path_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10000,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Ids"
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Ref"
+        },
+        "sets": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SetGuid"
+                  },
+                  {
+                    "$ref": "#/$defs/SetName"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sets"
+        },
+        "model_indices": {
+          "anyOf": [
+            {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Indices"
+        },
+        "source_names": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Names"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "enum": [
+                "self",
+                "children",
+                "descendants",
+                "self_and_descendants"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "visible_only": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Visible Only"
+        }
+      },
+      "title": "Scope",
+      "type": "object"
+    },
+    "SetGuid": {
+      "additionalProperties": false,
+      "properties": {
+        "guid": {
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "guid"
+      ],
+      "title": "SetGuid",
+      "type": "object"
+    },
+    "SetName": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "folder_path": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Path"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SetName",
+      "type": "object"
+    },
+    "TableOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "include_internal": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Internal"
+        },
+        "ancestor_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "direct",
+                "nearest",
+                "all"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ancestor Mode"
+        },
+        "max_ancestor_depth": {
+          "anyOf": [
+            {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Ancestor Depth"
+        },
+        "metadata_columns": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "display_name",
+                  "source_name",
+                  "model_index"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Metadata Columns"
+        },
+        "statuses": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "items": {
+                  "enum": [
+                    "missing",
+                    "null_value",
+                    "empty",
+                    "available",
+                    "multiple_values",
+                    "invalid_value",
+                    "unsupported_type",
+                    "access_error"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Statuses"
+        },
+        "include_display_values": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Display Values"
+        }
+      },
+      "title": "TableOptions",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TableOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "columns": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Column"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Columns"
+    },
+    "granularity": {
+      "anyOf": [
+        {
+          "enum": [
+            "node",
+            "geometry",
+            "engineering_object",
+            "composite",
+            "source_root"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Granularity"
+    },
+    "expected_document_fingerprint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Document Fingerprint"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "cursor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cursor"
+    },
+    "limit": {
+      "anyOf": [
+        {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limit"
+    },
+    "run_async": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Run Async"
+    }
+  },
+  "title": "navis_get_property_tableArguments",
   "type": "object"
 }
 ```
@@ -4338,6 +8663,19 @@ Fit a context box around the current selection, model path IDs or a saved set. P
       ],
       "default": null,
       "title": "Idempotency Key"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
     }
   },
   "title": "navis_section_around_itemsArguments",
@@ -7703,6 +12041,19 @@ Set run_async=True for larger models and retrieve the result with navis_job_stat
       "default": false,
       "title": "Run Async",
       "type": "boolean"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
     }
   },
   "required": [

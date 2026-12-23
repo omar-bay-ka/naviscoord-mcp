@@ -94,25 +94,7 @@ namespace NavisCoord
             foreach (var raw in args.Array("sets", 1, 64))
             {
                 var reference = SectionArguments.Object(raw, "sets");
-                SelectionSet set;
-                if (reference.Has("guid"))
-                {
-                    reference.Keys("guid");
-                    set = LiveModelTargets.Set(model.Document, GuidValue(reference, "guid"));
-                }
-                else
-                {
-                    reference.Keys("folder_path", "name");
-                    var path = reference.Has("folder_path") ? Strings(reference, "folder_path", 0, 32) : Array.Empty<string>();
-                    var folder = Folder(model.Document.SelectionSets.RootItem, path);
-                    var name = reference.Text("name");
-                    var candidates = folder.Children.OfType<SelectionSet>().Where(s => Same(s.DisplayName, name)).ToArray();
-                    if (candidates.Length > 1)
-                        throw new SectionException("ambiguous_set", "Multiple saved sets have that name.",
-                            new Dictionary<string, object> { ["candidate_guids"] = candidates.Select(s => s.Guid.ToString()).ToArray() });
-                    set = candidates.SingleOrDefault();
-                }
-                if (set == null) throw new SectionException("set_not_found", "The saved set was not found in the active document.");
+                var set = ResolveSet(model.Document, reference);
                 if (!resolved.Add(set.Guid)) continue;
                 var members = new HashSet<int>();
                 if (checkpoint != null && set.HasSearch)
@@ -138,6 +120,29 @@ namespace NavisCoord
             result.Details["sets"] = summaries;
             result.Evidence = membership;
             return result;
+        }
+
+        internal static SelectionSet ResolveSet(Document doc, SectionArguments reference)
+        {
+            SelectionSet set;
+            if (reference.Has("guid"))
+            {
+                reference.Keys("guid");
+                set = LiveModelTargets.Set(doc, GuidValue(reference, "guid"));
+            }
+            else
+            {
+                reference.Keys("folder_path", "name");
+                var path = reference.Has("folder_path") ? Strings(reference, "folder_path", 0, 32) : Array.Empty<string>();
+                var folder = Folder(doc.SelectionSets.RootItem, path);
+                var name = reference.Text("name");
+                var candidates = folder.Children.OfType<SelectionSet>().Where(s => Same(s.DisplayName, name)).Take(65).ToArray();
+                if (candidates.Length > 1)
+                    throw new SectionException("ambiguous_set", "Multiple saved sets have that name.",
+                        new Dictionary<string, object> { ["candidate_guids"] = candidates.Take(64).Select(s => s.Guid.ToString()).ToArray() });
+                set = candidates.SingleOrDefault();
+            }
+            return set ?? throw new SectionException("set_not_found", "The saved set was not found in the active document.");
         }
 
         internal static Result Clash(VisibilityModel model, SectionArguments args)

@@ -63,11 +63,14 @@ namespace NavisCoord
             for (var index = found; index >= 0 && model.Parents[index] >= 0; index = model.Parents[index])
             {
                 var item = model.Items[index];
-                if (item.IsComposite || granularity == "engineering_object" && !item.IsLayer &&
-                    ModelProperties.SourceIdentity(item) != null) return index;
+                if (IsRepresentative(item, granularity)) return index;
             }
             return -1;
         }
+
+        internal static bool IsRepresentative(ModelItem item, string granularity) =>
+            item.IsComposite || granularity == "engineering_object" && !item.IsLayer &&
+            ModelProperties.SourceIdentity(item) != null;
 
         public static string Granularity(SectionArguments args, string fallback = "node") =>
             args.Choice("granularity", fallback, "node", "geometry", "engineering_object", "composite", "source_root");

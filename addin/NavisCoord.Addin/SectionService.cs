@@ -9,6 +9,9 @@ namespace NavisCoord
 {
     internal sealed partial class SectionService
     {
+        private readonly ModelRevision _modelRevision;
+
+        internal SectionService(ModelRevision modelRevision = null) { _modelRevision = modelRevision; }
         private const int SnapshotLimit = 64;
         private readonly Dictionary<string, Snapshot> _snapshots = new Dictionary<string, Snapshot>();
         private readonly Queue<string> _snapshotOrder = new Queue<string>();
@@ -133,6 +136,7 @@ namespace NavisCoord
                 replay["idempotency_key"] = key;
                 return replay;
             }
+            ModelRevision.ValidateReference(_modelRevision, doc, args);
             var needsState = operation == "transform" || operation == "save_viewpoint" ||
                 (operation == "set_planes" && args.Text("mode", "replace") == "patch");
             CheckState(before, args, needsState && !dryRun);
@@ -258,7 +262,7 @@ namespace NavisCoord
                 ["warnings"] = configuration.Linked ? new[] { "native_planes_linked" } : Array.Empty<string>()
             };
 
-        private static Dictionary<string, object> Context(Document doc)
+        internal static Dictionary<string, object> Context(Document doc)
         {
             var up = Vec(doc.UpVector);
             return new Dictionary<string, object>

@@ -13,7 +13,7 @@ namespace NavisCoord
         private const string ItemColorRoute = "appearance/color_items";
         private const int NameCandidateLimit = 20;
 
-        public static Dictionary<string, object> ColorItems(Dictionary<string, object> payload)
+        internal static Dictionary<string, object> ColorItems(Dictionary<string, object> payload, ModelRevision revision = null)
         {
             var refused = MutationPreflight(ItemColorRoute, payload);
             if (refused != null) return refused;
@@ -46,6 +46,8 @@ namespace NavisCoord
             var key = Json.Str(payload, "idempotency_key");
             if (!dryRun && IdempotencyLedger.TryGet(key, ItemColorRoute, fingerprint, out var cached))
                 return cached;
+            try { ModelRevision.ValidateReference(revision, doc, new SectionArguments(payload)); }
+            catch (SectionException error) { return Refusal(ItemColorRoute, error.Code, fingerprint, error.Message); }
 
             List<ModelItem> targets;
             if (useSelection)

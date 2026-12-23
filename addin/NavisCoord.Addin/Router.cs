@@ -14,10 +14,11 @@ namespace NavisCoord
     internal sealed class Router
     {
         private readonly Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>> _routes;
-        private readonly SectionService _sections = new SectionService();
-        private readonly VisibilityService _visibility = new VisibilityService();
+        private readonly SectionService _sections;
+        private readonly VisibilityService _visibility;
         private readonly SelectionService _selection;
         private readonly ModelQueryService _modelQuery;
+        internal readonly InterrogationService Interrogation;
 
         internal void InvalidateSectionState() => _sections.Invalidate();
         internal void InvalidateVisibilityState() => _visibility.Invalidate();
@@ -39,7 +40,10 @@ namespace NavisCoord
         public Router()
         {
             _modelQuery = new ModelQueryService();
+            _sections = new SectionService(_modelQuery.Revision);
+            _visibility = new VisibilityService(_modelQuery.Revision);
             _selection = new SelectionService(_modelQuery);
+            Interrogation = new InterrogationService(_modelQuery, _sections);
             _routes = new Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>>(
                 StringComparer.OrdinalIgnoreCase)
             {
@@ -47,7 +51,7 @@ namespace NavisCoord
                 ["census"] = Census,
                 ["model/schema"] = SchemaHandlers.ModelSchema,
                 ["clash/tests"] = ListTests,
-                ["clash/export"] = ExportClashes,
+                ["clash/export"] = p => ExportWithItemRevision(p, null),
                 ["analysis/revision"] = p => new Dictionary<string, object> { ["analysis_revision"] = AnalysisRevision.Current(RequireDocument()) },
                 ["clash/image"] = ReportHandlers.ClashImage,
                 ["sets/build"] = WriteHandlers.BuildSearchSets,
@@ -60,12 +64,13 @@ namespace NavisCoord
                 ["clash/apply_rules"] = WriteHandlers.ApplyIgnoreRules,
                 ["viewpoints/save"] = WriteHandlers.SaveViewpoints,
                 ["appearance/color"] = WriteHandlers.ColorElements,
-                ["appearance/color_items"] = WriteHandlers.ColorItems,
+                ["appearance/color_items"] = p => WriteHandlers.ColorItems(p, _modelQuery.Revision),
                 ["appearance/reset"] = WriteHandlers.ResetAppearance,
                 ["selection/set"] = WriteHandlers.SelectItems,
                 ["selection/get"] = _selection.Read,
                 ["selection/change"] = p => _selection.Execute(p),
                 ["model/search_items"] = p => _modelQuery.Execute(p),
+                ["model/interrogate"] = Interrogation.Execute,
                 // The four ribbon steps, as tools. Same service, same result.
                 ["workflow/audit_models"] = WorkflowHandlers.AuditModels,
                 ["workflow/configure"] = WorkflowHandlers.Configure,
@@ -91,7 +96,7 @@ namespace NavisCoord
                 ["workflow/rules"] = WorkflowHandlers.Rules,
                 ["document/save"] = SaveHandlers.Save,
                 ["document/save_as"] = SaveHandlers.SaveAs,
-                ["clash/export"] = ExportClashes,
+                ["clash/export"] = ExportWithItemRevision,
                 ["clash/run"] = (p, _) => WriteHandlers.RunTests(p),
                 ["clash/group"] = (p, _) => WriteHandlers.ApplyGroups(p),
                 ["clash/apply_rules"] = (p, _) => WriteHandlers.ApplyIgnoreRules(p),
@@ -128,7 +133,8 @@ namespace NavisCoord
 
         public IEnumerable<string> Routes => _routes.Keys;
 
-        public bool CanRunAsJob(string route) => _jobRoutes.ContainsKey(route ?? string.Empty);
+        public bool CanRunAsJob(string route) => _jobRoutes.ContainsKey(route ?? string.Empty) ||
+            string.Equals(route, InterrogationService.Route, StringComparison.OrdinalIgnoreCase);
 
         public Func<Dictionary<string, object>, JobManager.Job, Dictionary<string, object>> JobHandler(string route)
             => _jobRoutes.TryGetValue(route ?? string.Empty, out var handler)
@@ -165,7 +171,7 @@ namespace NavisCoord
                 open,
                 DocumentContext.SaveCapability(doc),
                 Cancellable);
-            capabilities["job_routes"] = _jobRoutes.Keys
+            capabilities["job_routes"] = _jobRoutes.Keys.Append(InterrogationService.Route)
                 .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
                 .Cast<object>()
                 .ToList();
@@ -178,6 +184,12 @@ namespace NavisCoord
                 ["max_page_size"] = 200,
                 ["max_result_paths"] = ModelQueryService.MaxMatches,
                 ["measurement_comparisons"] = new[] { "explicit_unit_text", "declared_source_unit" }
+            };
+            capabilities["model_interrogation"] = new Dictionary<string, object>
+            {
+                ["version"] = 1, ["operations"] = InterrogationService.Operations,
+                ["capture_consistency"] = "bounded_ui_turn",
+                ["native_links"] = true
             };
             capabilities["visibility"] = new Dictionary<string, object>
             {
@@ -393,8 +405,18 @@ namespace NavisCoord
         /// Results are walked recursively because a test's children may be
         /// groups, and a grouped result must not be silently skipped.
         /// </remarks>
-        private static Dictionary<string, object> ExportClashes(Dictionary<string, object> payload)
-            => ExportClashes(payload, null);
+        private Dictionary<string, object> ExportWithItemRevision(Dictionary<string, object> payload, JobManager.Job job)
+        {
+            var doc = RequireDocument();
+            var revision = _modelQuery.Revision.Current(doc);
+            var result = ExportClashes(payload, job);
+            if (Equals(doc, Autodesk.Navisworks.Api.Application.ActiveDocument) && revision == _modelQuery.Revision.Current(doc))
+            {
+                result["model_revision"] = revision;
+                result["target_id"] = job?.SessionId;
+            }
+            return result;
+        }
 
         /// <summary>
         /// The export, optionally as a job: progress per clash and a cancel

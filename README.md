@@ -114,7 +114,7 @@ Use these steps from the repository root in PowerShell to build a local version 
 1. **Install the C# add-in.** Save your work and close Navisworks, then run the command for your installed version:
 
    ```powershell
-   .\install.ps1 -Version 2025
+   .\install.ps1 -Version 2026
    ```
 
    Substitute `2024` or `2026` if needed. Repeat this step when add-in code changes; each Navisworks version needs its own build.

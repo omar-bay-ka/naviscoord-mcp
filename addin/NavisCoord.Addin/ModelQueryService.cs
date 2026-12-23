@@ -90,13 +90,27 @@ namespace NavisCoord
             => ResolveResult(id, fingerprint, revision, out _, checkpoint ?? Budget());
 
         internal string[] ResolveResult(string id, string fingerprint, string revision, out Dependencies dependency, Action checkpoint)
+            => ResolveResult(id, fingerprint, revision, out dependency, out _, checkpoint);
+
+        internal string[] ResolveResult(string id, string fingerprint, string revision, out Dependencies dependency,
+            out string granularity, Action checkpoint)
+        {
+            var snapshot = FindResult(id, fingerprint, revision, checkpoint);
+            dependency = snapshot.Dependency;
+            granularity = snapshot.Granularity;
+            return snapshot.Rows.Select(row => (string)row["path_id"]).ToArray();
+        }
+
+        internal void ValidateResult(string id, string fingerprint, string revision, Action checkpoint)
+            => FindResult(id, fingerprint, revision, checkpoint);
+
+        private Snapshot FindResult(string id, string fingerprint, string revision, Action checkpoint)
         {
             if (!_queries.TryGetValue(id, out var snapshot) || snapshot.Status != "completed" ||
                 snapshot.Expires <= DateTime.UtcNow || snapshot.Fingerprint != fingerprint || snapshot.Revision != revision)
                 throw new SectionException("search_result_stale", "The complete result expired or the model changed.");
-            dependency = snapshot.Dependency;
-            ValidateDependencies(Router.RequireDocument(), dependency, checkpoint);
-            return snapshot.Rows.Select(row => (string)row["path_id"]).ToArray();
+            ValidateDependencies(Router.RequireDocument(), snapshot.Dependency, checkpoint);
+            return snapshot;
         }
 
         internal Dictionary<string, object> ExecuteSelectionQuery(Dictionary<string, object> payload, Action checkpoint)

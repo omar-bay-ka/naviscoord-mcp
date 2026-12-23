@@ -171,6 +171,8 @@ def call(state: Any, operation: str, values: dict[str, Any]) -> dict[str, Any]:
             "detail": "Apply using the plan_id and document_fingerprint returned by a dry run.",
         }
     state.bridge.require(route, since="the visibility-enabled add-in")
+    if "expected_model_revision" in body:
+        state.bridge.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
     if write:
         body["expected_document_fingerprint"] = state.require_mutable(values.get("expected_document_fingerprint", ""))
     try:

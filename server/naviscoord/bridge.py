@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -148,6 +149,8 @@ class Bridge:
         self._capabilities_session: str = ""
         self._retry_key: str = ""
         self._retry_fingerprint: str = ""
+        self._inspection_jobs: dict[str, SessionInfo] = {}
+        self._inspection_jobs_lock = threading.Lock()
 
     @property
     def session(self) -> SessionInfo:
@@ -313,7 +316,8 @@ class Bridge:
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
             "document/close", "application/exit", "selection/change"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
-        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state", "model/search_items"}
+        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state",
+                     "model/search_items", "model/interrogate"}
         section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
         is_section_write = operation.startswith("section/") and operation not in section_reads
         is_visibility_write = operation.startswith("visibility/") and operation != "visibility/get_state"
@@ -498,16 +502,30 @@ class Bridge:
         body = {"route": route, "payload": payload or {}, "target_id": target_id or self.target_id}
         if session is None:
             return self.call("job/submit", body)
-        return self.call("job/submit", body, session=session)
+        result = self.call("job/submit", body, session=session)
+        if route == "model/interrogate" and result.get("job_id"):
+            with self._inspection_jobs_lock:
+                self._inspection_jobs[str(result["job_id"])] = session
+                if len(self._inspection_jobs) > 256:
+                    self._inspection_jobs.pop(next(iter(self._inspection_jobs)))
+        return result
 
     def job_status(self, job_id: str) -> dict[str, Any]:
-        return self.call("job/status", {"job_id": job_id})
+        with self._inspection_jobs_lock:
+            session = self._inspection_jobs.get(job_id)
+        if session is None:
+            return self.call("job/status", {"job_id": job_id})
+        return self.call("job/status", {"job_id": job_id}, session=session)
 
     def job_list(self) -> dict[str, Any]:
         return self.call("job/list")
 
     def job_cancel(self, job_id: str) -> dict[str, Any]:
-        return self.call("job/cancel", {"job_id": job_id})
+        with self._inspection_jobs_lock:
+            session = self._inspection_jobs.get(job_id)
+        if session is None:
+            return self.call("job/cancel", {"job_id": job_id})
+        return self.call("job/cancel", {"job_id": job_id}, session=session)
 
     # ------------------------------------------------------ document/save
 
@@ -818,9 +836,13 @@ class Bridge:
     def color_items(
         self, color: str, *, use_current_selection: bool, path_ids: list[str],
         item_name: str, dry_run: bool, fingerprint: str, idempotency_key: str = "",
+        expected_model_revision: str | None = None,
     ) -> dict[str, Any]:
         self.require("appearance/color_items", since=None)
         payload: dict[str, Any] = {"color": color, "dry_run": dry_run}
+        if expected_model_revision is not None:
+            self.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
+            payload["expected_model_revision"] = expected_model_revision
         if use_current_selection:
             payload["use_current_selection"] = True
         elif path_ids:

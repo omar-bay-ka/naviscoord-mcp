@@ -50,6 +50,7 @@ from . import __version__
 from . import section_tools as section
 from . import visibility_tools as visibility
 from . import model_tools as model_tools
+from . import interrogation_tools as interrogation
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -1435,6 +1436,8 @@ def _finish_analysis(raw: dict[str, Any], title: str, limit: int, top: int, star
 
     STATE.bind(exported_from or STATE.document_fingerprint, title)
     STATE.analysis_revision = str(raw.get("analysis_revision") or "")
+    STATE.export_model_revision = str(raw.get("model_revision") or "")
+    STATE.export_target_id = str(raw.get("target_id") or raw.get("session_id") or STATE.target_id)
     STATE.bridge.analysis_revision = STATE.analysis_revision
     STATE.export = export
     STATE.result = result
@@ -1486,6 +1489,12 @@ def navis_issue_detail(issue_id: str) -> dict[str, Any]:
 
     payload["elements"] = elements
     payload["clash_guids"] = issue.clash_ids
+    if STATE.export_model_revision:
+        payload["item_reference_context"] = {
+            "target_id": STATE.export_target_id,
+            "document_fingerprint": STATE.document_fingerprint,
+            "model_revision": STATE.export_model_revision,
+        }
     return payload
 
 
@@ -1975,6 +1984,180 @@ def navis_find_similar_items(
     return model_tools.call_search(STATE, values, run_async=run_async, operation="similar")
 
 
+@mcp.tool(annotations=_read_only("Read details"))
+@_guard
+def navis_get_item_details(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.DetailOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Read selected or referenced item identity, source, node flags and optional evidence-backed engineering context.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "details", **locals())
+
+
+@mcp.tool(annotations=_read_only("Read properties"))
+@_guard
+def navis_get_item_properties(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.DefinitionOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Read typed properties and their origin paths. Filter by exact catalog bindings or categories and opt into ancestor or internal properties.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "properties", **locals())
+
+
+@mcp.tool(annotations=_read_only("Inspect schema"))
+@_guard
+def navis_get_property_schema(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.SchemaOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Inspect a scoped property's observed definitions, types, units, coverage and sample values.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "schema", **locals())
+
+
+@mcp.tool(annotations=_read_only("Read hierarchy"))
+@_guard
+def navis_get_item_hierarchy(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.HierarchyOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Read bounded model-tree relationships and return canonical paths without changing the selection.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "hierarchy", **locals())
+
+
+@mcp.tool(annotations=_read_only("Read bounds"))
+@_guard
+def navis_get_item_bounds(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.BoundsOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Read approximate axis-aligned item or combined bounds in federation world metres, with elevation where up is defined.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "bounds", **locals())
+
+
+@mcp.tool(annotations=_read_only("Project table"))
+@_guard
+def navis_get_property_table(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.TableOptions | None = None,
+    columns: interrogation.Columns | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Project named columns over a complete scope with typed cells, missing states and coverage.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "table", **locals())
+
+
+@mcp.tool(annotations=_read_only("Calculate statistics"))
+@_guard
+def navis_get_property_statistics(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.StatisticsOptions | None = None,
+    columns: interrogation.Columns | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Calculate counts, frequencies and compatible numeric summaries over a complete scope or an explicit sample.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "statistics", **locals())
+
+
+@mcp.tool(annotations=_read_only("Compare item properties"))
+@_guard
+def navis_compare_item_properties(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.ComparisonOptions | None = None,
+    columns: interrogation.Columns | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Compare the same exact bindings on two or more resolved items. Tolerances apply only to verified compatible values.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "compare", **locals())
+
+
+@mcp.tool(annotations=_read_only("Read links"))
+@_guard
+def navis_get_item_links(
+    scope: interrogation.Scope | None = None,
+    options: interrogation.LinkOptions | None = None,
+    granularity: model_tools.Granularity | None = None,
+    expected_document_fingerprint: str | None = None,
+    expected_model_revision: str | None = None,
+    cursor: str | None = None,
+    limit: model_tools.PageLimit | None = None,
+    run_async: bool | None = None,
+) -> dict[str, Any]:
+    """Read native attached links and explicitly mapped reference properties as inert metadata.
+
+    Use next_cursor to continue this tool, or navis_job_status for an accepted job.
+    """
+    return interrogation.call(STATE, "links", **locals())
+
+
 @mcp.tool(annotations=_read_only("Read current selection"))
 @_guard
 def navis_get_selection(
@@ -2099,6 +2282,7 @@ def visibility_isolate_items(
     plan_id: visibility.Name | None = None,
     idempotency_key: visibility.Name | None = None,
     run_async: bool = False,
+    expected_model_revision: visibility.Name | None = None,
 ) -> visibility.MutationOutput:
     """Keep the specified paths or current selection visible across all loaded models. Replace can reveal previously hidden targets. Refine retains only visible target geometry.
 
@@ -2321,6 +2505,7 @@ def navis_section_around_items(
     expected_document_fingerprint: str = '',
     expected_state_id: section.Name | None = None,
     idempotency_key: section.Name | None = None,
+    expected_model_revision: section.Name | None = None,
 ) -> section.MutationOutput:
     """Fit a context box around the current selection, model path IDs or a saved set. Padding is measured in metres."""
     return section.call(STATE, "around_items", locals(), write=True)
@@ -2655,6 +2840,7 @@ def navis_color_items(
     dry_run: bool = True,
     expected_document_fingerprint: str = "",
     idempotency_key: str = "",
+    expected_model_revision: section.Name | None = None,
 ) -> dict[str, Any]:
     """Aplica un color #RRGGBB a elementos del documento abierto, sin guardarlo.
 
@@ -2687,6 +2873,7 @@ def navis_color_items(
     return STATE.bridge.color_items(
         color.upper(), use_current_selection=use_current_selection, path_ids=paths,
         item_name=name, dry_run=dry_run, fingerprint=fingerprint, idempotency_key=key,
+        **({"expected_model_revision": expected_model_revision} if expected_model_revision is not None else {}),
     )
 
 
