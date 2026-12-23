@@ -149,8 +149,8 @@ class Bridge:
         self._capabilities_session: str = ""
         self._retry_key: str = ""
         self._retry_fingerprint: str = ""
-        self._inspection_jobs: dict[str, SessionInfo] = {}
-        self._inspection_jobs_lock = threading.Lock()
+        self._pinned_jobs: dict[str, SessionInfo] = {}
+        self._pinned_jobs_lock = threading.Lock()
 
     @property
     def session(self) -> SessionInfo:
@@ -311,13 +311,14 @@ class Bridge:
             )
         inner = body_payload.get("payload", body_payload) if route == "job/submit" else body_payload
         readonly = os.environ.get("NAVISCOORD_READ_ONLY", "").lower() in {"1", "true", "yes"}
-        write_routes = derived_routes | {"sets/build", "sets/build_search", "clash/matrix", "clash/run",
+        write_routes = derived_routes | {"sets/build", "sets/build_search", "sets/create", "sets/update", "sets/organize",
+            "sets/delete", "clash/matrix", "clash/run",
             "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
             "document/close", "application/exit", "selection/change"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
         read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state",
-                     "model/search_items", "model/interrogate"}
+                     "model/search_items", "model/interrogate", "model/spatial", "sets/evaluate"}
         section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
         is_section_write = operation.startswith("section/") and operation not in section_reads
         is_visibility_write = operation.startswith("visibility/") and operation != "visibility/get_state"
@@ -503,16 +504,16 @@ class Bridge:
         if session is None:
             return self.call("job/submit", body)
         result = self.call("job/submit", body, session=session)
-        if route == "model/interrogate" and result.get("job_id"):
-            with self._inspection_jobs_lock:
-                self._inspection_jobs[str(result["job_id"])] = session
-                if len(self._inspection_jobs) > 256:
-                    self._inspection_jobs.pop(next(iter(self._inspection_jobs)))
+        if result.get("job_id"):
+            with self._pinned_jobs_lock:
+                self._pinned_jobs[str(result["job_id"])] = session
+                if len(self._pinned_jobs) > 256:
+                    self._pinned_jobs.pop(next(iter(self._pinned_jobs)))
         return result
 
     def job_status(self, job_id: str) -> dict[str, Any]:
-        with self._inspection_jobs_lock:
-            session = self._inspection_jobs.get(job_id)
+        with self._pinned_jobs_lock:
+            session = self._pinned_jobs.get(job_id)
         if session is None:
             return self.call("job/status", {"job_id": job_id})
         return self.call("job/status", {"job_id": job_id}, session=session)
@@ -521,8 +522,8 @@ class Bridge:
         return self.call("job/list")
 
     def job_cancel(self, job_id: str) -> dict[str, Any]:
-        with self._inspection_jobs_lock:
-            session = self._inspection_jobs.get(job_id)
+        with self._pinned_jobs_lock:
+            session = self._pinned_jobs.get(job_id)
         if session is None:
             return self.call("job/cancel", {"job_id": job_id})
         return self.call("job/cancel", {"job_id": job_id}, session=session)
@@ -748,7 +749,7 @@ class Bridge:
 
     def build_matrix(
         self, pairs: list[dict[str, Any]], prefix: str, dry_run: bool, replace_existing: bool = False,
-        fingerprint: str = "", idempotency_key: str = ""
+        fingerprint: str = "", idempotency_key: str = "", *, session: SessionInfo | None = None
     ) -> dict[str, Any]:
         return self.call(
             "clash/matrix",
@@ -758,6 +759,7 @@ class Bridge:
                 "dry_run": dry_run,
                 "replace_existing": replace_existing,
             }, fingerprint, idempotency_key),
+            session=session,
         )
 
     def list_sets(self) -> dict[str, Any]:
@@ -837,13 +839,17 @@ class Bridge:
         self, color: str, *, use_current_selection: bool, path_ids: list[str],
         item_name: str, dry_run: bool, fingerprint: str, idempotency_key: str = "",
         expected_model_revision: str | None = None,
+        result_ref: str | None = None,
     ) -> dict[str, Any]:
         self.require("appearance/color_items", since=None)
         payload: dict[str, Any] = {"color": color, "dry_run": dry_run}
         if expected_model_revision is not None:
             self.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
             payload["expected_model_revision"] = expected_model_revision
-        if use_current_selection:
+        if result_ref is not None:
+            self.require("model/spatial", since="the shared result-reference add-in")
+            payload["result_ref"] = result_ref
+        elif use_current_selection:
             payload["use_current_selection"] = True
         elif path_ids:
             payload["path_ids"] = path_ids

@@ -13,7 +13,7 @@ namespace NavisCoord
         private const string ItemColorRoute = "appearance/color_items";
         private const int NameCandidateLimit = 20;
 
-        internal static Dictionary<string, object> ColorItems(Dictionary<string, object> payload, ModelRevision revision = null)
+        internal static Dictionary<string, object> ColorItems(Dictionary<string, object> payload, ModelQueryService queries)
         {
             var refused = MutationPreflight(ItemColorRoute, payload);
             if (refused != null) return refused;
@@ -31,22 +31,23 @@ namespace NavisCoord
             var useSelection = selectionArg is bool selected && selected;
             var paths = pathsArg as List<object>;
             var name = (nameArg as string)?.Trim();
+            var reference = Json.Str(payload, "result_ref");
             var dryRun = !(dryRunArg is bool applyFlag) || applyFlag;
-            var selectorCount = (useSelection ? 1 : 0) + (paths == null ? 0 : 1) + (name == null ? 0 : 1);
+            var selectorCount = (useSelection ? 1 : 0) + (paths == null ? 0 : 1) + (name == null ? 0 : 1) + (reference.Length == 0 ? 0 : 1);
             if ((selectionArg != null && !(selectionArg is bool)) ||
                 (dryRunArg != null && !(dryRunArg is bool)) ||
                 (payload.ContainsKey("path_ids") && (paths == null || paths.Count == 0)) ||
                 (payload.ContainsKey("item_name") && string.IsNullOrEmpty(name)) ||
-                selectorCount != 1)
+                (payload.ContainsKey("result_ref") && reference.Length == 0) || selectorCount != 1)
             {
                 return Refusal(ItemColorRoute, "invalid_arguments", fingerprint,
-                    "Indica exactamente uno de use_current_selection, path_ids o item_name.");
+                    "Indica exactamente uno de use_current_selection, path_ids, item_name o result_ref.");
             }
 
             var key = Json.Str(payload, "idempotency_key");
             if (!dryRun && IdempotencyLedger.TryGet(key, ItemColorRoute, fingerprint, out var cached))
                 return cached;
-            try { ModelRevision.ValidateReference(revision, doc, new SectionArguments(payload)); }
+            try { ModelRevision.ValidateReference(queries.Revision, doc, new SectionArguments(payload)); }
             catch (SectionException error) { return Refusal(ItemColorRoute, error.Code, fingerprint, error.Message); }
 
             List<ModelItem> targets;
@@ -55,6 +56,17 @@ namespace NavisCoord
                 targets = doc.CurrentSelection.SelectedItems.Distinct().ToList();
                 if (targets.Count == 0)
                     return Refusal(ItemColorRoute, "empty_selection", fingerprint, "Selecciona un elemento en Navisworks.");
+            }
+            else if (reference.Length != 0)
+            {
+                try
+                {
+                    var context = new SpatialService.QueryContext(queries, new SectionArguments(payload), null);
+                    targets = queries.ResolveResult(reference, context.Fingerprint, context.Revision, context.Check)
+                        .Select(context.Resolve).ToList();
+                    if (targets.Count == 0) throw new SectionException("empty_selection", "The result contains no items.");
+                }
+                catch (SectionException error) { return Refusal(ItemColorRoute, error.Code, fingerprint, error.Message); }
             }
             else if (paths != null)
             {

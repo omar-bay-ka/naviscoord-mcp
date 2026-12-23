@@ -11,7 +11,13 @@ namespace NavisCoord
     {
         private readonly ModelRevision _modelRevision;
 
-        internal SectionService(ModelRevision modelRevision = null) { _modelRevision = modelRevision; }
+        private readonly ModelQueryService _modelQueries;
+
+        internal SectionService(ModelQueryService modelQueries)
+        {
+            _modelQueries = modelQueries;
+            _modelRevision = modelQueries.Revision;
+        }
         private const int SnapshotLimit = 64;
         private readonly Dictionary<string, Snapshot> _snapshots = new Dictionary<string, Snapshot>();
         private readonly Queue<string> _snapshotOrder = new Queue<string>();
@@ -59,7 +65,6 @@ namespace NavisCoord
         {
             _snapshots.Clear();
             _snapshotOrder.Clear();
-            _queries.Clear();
             _current = null;
             _scope = Guid.NewGuid().ToString("N");
         }
@@ -105,18 +110,24 @@ namespace NavisCoord
                 switch (operation)
                 {
                     case "get_state": return State(doc, before.Configuration, before.Id);
-                    case "query_items": return Query(doc, before, args, scale, job);
+                    case "query_items": return Query(doc, before, codec, payload, args, scale, job);
                     case "capture_image": return Capture(doc, before, codec, args);
                     default: return Write(doc, before, codec, operation, route, payload, args, scale);
                 }
             }
             catch (SectionException e)
             {
+                if (operation == "query_items" && (e.Code == "search_budget" || e.Code == "cancelled" || e.Code == "unverifiable_comparison"))
+                    return SpatialService.Failure(e);
                 var failed = write
                     ? WriteHandlers.Refusal(route, e.Code, Json.Str(payload, "expected_document_fingerprint"), e.Message)
                     : Error(e.Code, e.Message);
                 if (e.Extra != null) foreach (var pair in e.Extra) failed[pair.Key] = pair.Value;
                 return failed;
+            }
+            catch (CanceledOperationException) when (operation == "query_items")
+            {
+                return SpatialService.Failure(new SectionException("cancelled", "Navisworks cancelled the section query."));
             }
         }
 

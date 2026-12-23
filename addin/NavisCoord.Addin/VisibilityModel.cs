@@ -16,13 +16,18 @@ namespace NavisCoord
         private readonly Dictionary<ModelItem, int> _indices = new Dictionary<ModelItem, int>();
         private readonly List<int> _childIndices = new List<int>();
 
-        public VisibilityModel(Document document, Action checkpoint = null)
+        public VisibilityModel(Document document, Action checkpoint = null, ISet<int> sources = null)
         {
             Document = document;
             var geometry = new List<bool>();
             var pending = new Stack<(ModelItem item, int parent, int childIndex)>();
             for (var model = 0; model < document.Models.Count; model++)
             {
+                if (sources != null && !sources.Contains(model))
+                {
+                    Roots.Add(-1);
+                    continue;
+                }
                 Roots.Add(Items.Count);
                 pending.Push((document.Models[model].RootItem, -1, model));
                 while (pending.Count != 0)

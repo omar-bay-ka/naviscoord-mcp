@@ -23,7 +23,9 @@ namespace NavisCoord
         private int _stateBytes;
         private readonly ModelRevision _revision;
 
-        internal VisibilityService(ModelRevision revision = null) { _revision = revision; }
+        private readonly ModelQueryService _queries;
+
+        internal VisibilityService(ModelQueryService queries) { _queries = queries; _revision = queries.Revision; }
 
         internal const string Read = "get_state";
         internal long Generation => Volatile.Read(ref _generation);
@@ -99,7 +101,7 @@ namespace NavisCoord
                 CheckScope();
                 if (!write) return ReadState(model, before, args);
 
-                var prepared = Prepare(operation, model, before, args);
+                var prepared = Prepare(operation, model, before, args, job);
                 var body = prepared.Body;
                 body["document_fingerprint"] = fingerprint;
                 body["document_scope_id"] = _scope;
@@ -217,7 +219,7 @@ namespace NavisCoord
             public Dictionary<string, object> Body = new Dictionary<string, object>();
         }
 
-        private Plan Prepare(string operation, VisibilityModel model, bool[] before, SectionArguments args)
+        private Plan Prepare(string operation, VisibilityModel model, bool[] before, SectionArguments args, JobManager.Job job)
         {
             var plan = new Plan { After = before };
             switch (operation)
@@ -242,7 +244,7 @@ namespace NavisCoord
                     plan.Body["restored_state_id"] = plan.RestoreId;
                     break;
                 default:
-                    Resolve(operation, model, before, args, plan);
+                    Resolve(operation, model, before, args, plan, job);
                     break;
             }
             if (operation != "unhide_all") model.CheckInstances(before, plan.After);
@@ -263,7 +265,7 @@ namespace NavisCoord
             return plan;
         }
 
-        private static void Resolve(string operation, VisibilityModel model, bool[] before, SectionArguments args, Plan plan)
+        private void Resolve(string operation, VisibilityModel model, bool[] before, SectionArguments args, Plan plan, JobManager.Job job)
         {
             VisibilityTargets.Result result;
             switch (operation)
@@ -271,7 +273,24 @@ namespace NavisCoord
                 case "isolate_by_filter": result = VisibilityTargets.Filter(model, args.Object("filter")); break;
                 case "isolate_by_set": result = VisibilityTargets.Sets(model, args); break;
                 case "isolate_clash": result = VisibilityTargets.Clash(model, args); break;
-                default: result = VisibilityTargets.Selector(model, args.Object("targets"), operation != "isolate_items"); break;
+                default:
+                    var target = args.Object("targets");
+                    if (operation == "isolate_items" && target.Text("kind") == "result")
+                    {
+                        target.Keys("kind", "result_ref");
+                        var reference = target.Text("result_ref");
+                        var context = new SpatialService.QueryContext(_queries, args, job);
+                        result = new VisibilityTargets.Result();
+                        foreach (var path in _queries.ResolveResult(reference, context.Fingerprint, context.Revision, context.Check))
+                        {
+                            var index = model.Index(context.Resolve(path));
+                            if (index < 0) throw new SectionException("unresolved_paths", "A retained result is outside the live visibility model.");
+                            result.Items.Add(index);
+                        }
+                        result.Details["selector"] = "result";
+                    }
+                    else result = VisibilityTargets.Selector(model, target, operation != "isolate_items");
+                    break;
             }
             var indices = result.Items.OrderBy(i => i).ToArray();
             plan.Body = result.Details;

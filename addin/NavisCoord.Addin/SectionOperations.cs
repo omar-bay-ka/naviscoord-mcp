@@ -13,13 +13,14 @@ namespace NavisCoord
             ["clear"] = Array.Empty<string>(), ["set_enabled"] = new[] { "enabled" },
             ["set_planes"] = new[] { "planes", "mode" }, ["set_box"] = new[] { "bounds", "center", "dimensions", "orientation" },
             ["transform"] = new[] { "target", "operation" }, ["restore"] = new[] { "state_id" },
-            ["around_items"] = new[] { "current_selection", "path_ids", "set_guid", "padding_m", "axis_padding_m", "orientation", "expected_model_revision" },
+            ["around_items"] = new[] { "current_selection", "path_ids", "set_guid", "result_ref", "padding_m", "axis_padding_m", "orientation", "expected_model_revision" },
             ["around_clash"] = new[] { "clash_guid", "test_guid", "scope", "padding_m", "dimensions" },
             ["slice"] = new[] { "center", "elevation_m", "direction", "thickness_m", "keep_existing" },
             ["at_level"] = new[] { "level", "grid_system", "source_model_index", "type", "offset_m", "retained_side",
                 "lower_offset_m", "upper_offset_m", "upper_level" },
             ["at_grid"] = new[] { "line", "grid_system", "source_model_index", "retained_side", "offset_m", "thickness_m" },
-            ["query_items"] = new[] { "cursor", "relation", "model_indices", "properties", "exclude_hidden", "limit" },
+            ["query_items"] = new[] { "cursor", "relation", "model_indices", "properties", "exclude_hidden", "limit",
+                "scope", "where", "case_sensitive", "granularity", "expected_model_revision" },
             ["save_viewpoint"] = new[] { "name", "folder_path" },
             ["capture_image"] = new[] { "image_width", "image_height", "expected_state_id" }
         };

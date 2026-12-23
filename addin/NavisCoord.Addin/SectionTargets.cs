@@ -10,17 +10,24 @@ namespace NavisCoord
 {
     internal sealed partial class SectionService
     {
-        private static SectionConfiguration AroundItems(Document doc, SectionArguments args, double scale, Dictionary<string, object> reply)
+        private SectionConfiguration AroundItems(Document doc, SectionArguments args, double scale, Dictionary<string, object> reply)
         {
             var current = args.Boolean("current_selection", false);
             if (args.Has("current_selection") && !current)
                 throw SectionArguments.Invalid("current_selection", "true when used as a selector");
-            var selectors = new[] { current, args.Has("path_ids"), args.Has("set_guid") };
+            var selectors = new[] { current, args.Has("path_ids"), args.Has("set_guid"), args.Has("result_ref") };
             if (selectors.Count(value => value) != 1)
-                throw SectionArguments.Invalid("targets", "one of current_selection, path_ids or set_guid");
+                throw SectionArguments.Invalid("targets", "one of current_selection, path_ids, set_guid or result_ref");
             IEnumerable<ModelItem> models;
             var resolved = new Dictionary<string, object>();
             if (current) models = doc.CurrentSelection.SelectedItems;
+            else if (args.Has("result_ref"))
+            {
+                var context = new SpatialService.QueryContext(_modelQueries, args, null);
+                var id = args.Text("result_ref");
+                models = _modelQueries.ResolveResult(id, context.Fingerprint, context.Revision, context.Check).Select(context.Resolve);
+                resolved["result_ref"] = id;
+            }
             else if (args.Has("set_guid"))
             {
                 var setId = GuidArgument(args, "set_guid");

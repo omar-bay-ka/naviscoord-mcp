@@ -8,98 +8,92 @@ namespace NavisCoord
 {
     internal sealed partial class SectionService
     {
-        private const int MaxQueryMatches = 20000;
-        private const int MaxQueries = 4;
-        private readonly Dictionary<string, QuerySnapshot> _queries = new Dictionary<string, QuerySnapshot>();
-
-        private sealed class QuerySnapshot
-        {
-            public string Id, StateId, Relation;
-            public DateTime Expires;
-            public List<Dictionary<string, object>> Rows;
-            public int Skipped;
-        }
         private sealed class QueryFilter
         {
             public string Category, Property;
             public object Value;
         }
 
-        private Dictionary<string, object> Query(Document doc, Snapshot before, SectionArguments args, double scale, JobManager.Job job)
+        private Dictionary<string, object> Query(Document doc, Snapshot before, SectionClipCodec codec,
+            Dictionary<string, object> payload, SectionArguments args, double scale, JobManager.Job job)
         {
+            const string route = "section/query_items";
             var limit = args.Int("limit", 1, 200, 50);
-            if (args.Has("expected_document_fingerprint") && args.Text("expected_document_fingerprint") != _fingerprint)
-                throw new SectionException("document_changed", "The active document changed before the section query started.");
+            var context = new SpatialService.QueryContext(_modelQueries, args, job);
             if (args.Has("cursor"))
             {
-                if (args.Has("relation") || args.Has("model_indices") || args.Has("properties") || args.Has("exclude_hidden"))
-                    throw SectionArguments.Invalid("cursor", "only an optional limit with a continuation cursor");
-                var fields = args.Text("cursor").Split('.');
-                if (fields.Length != 2 || !_queries.TryGetValue(fields[0], out var snapshot) ||
-                    !int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
-                    start < 0 || start >= snapshot.Rows.Count || snapshot.Expires <= DateTime.UtcNow)
-                    throw new SectionException("section_query_expired", "Start a new query to get a fresh result cursor.");
-                if (snapshot.StateId != before.Id)
-                    throw new SectionException("section_state_changed", "Clipping changed between query pages. Start a new query.");
-                return Page(doc, snapshot, start, limit);
+                args.Keys("cursor", "limit");
+                return context.Continue(route, args, limit);
             }
             if (job == null) throw new SectionException("invalid_arguments", "Submit the first section query as a cancellable job.");
             var boundaries = before.Configuration.Boundaries;
             if (boundaries.Length == 0) throw new SectionException("section_inactive", "Apply or enable a clipping configuration before querying it.");
             var relation = args.Choice("relation", null, "contained", "intersecting", "crossing");
-            var hidden = args.Boolean("exclude_hidden", true);
-            var models = args.Has("model_indices")
-                ? new HashSet<int>(args.Array("model_indices", 1).Select(value => SectionArguments.Integer(value, "model_indices", 0, doc.Models.Count - 1)))
-                : new HashSet<int>(Enumerable.Range(0, doc.Models.Count));
-            var filters = args.Has("properties") ? args.Array("properties", 0, 32).Select(ParseFilter).ToArray() : Array.Empty<QueryFilter>();
-            var rows = new List<Dictionary<string, object>>();
-            var skipped = 0;
-            foreach (var index in models.OrderBy(i => i))
+            var structured = args.Has("scope") || args.Has("where") || args.Has("granularity") || args.Has("case_sensitive");
+            if (structured && (args.Has("model_indices") || args.Has("properties")))
+                throw SectionArguments.Invalid("scope", "structured or legacy selectors without mixing them");
+            var selectors = new Dictionary<string, object>(payload);
+            var scope = args.Has("scope") ? new Dictionary<string, object>((Dictionary<string, object>)args.Raw("scope"))
+                : new Dictionary<string, object>();
+            if (args.Has("model_indices"))
             {
-                EnsureScope();
-                var root = doc.Models[index].RootItem;
-                if (root == null) continue;
-                var pending = new Stack<ModelItem>();
-                pending.Push(root);
-                while (pending.Count != 0)
-                {
-                    if (job.CancelRequested) return new Dictionary<string, object> { ["status"] = "cancelled" };
-                    var item = pending.Pop();
-                    if (hidden && item.IsHidden) continue;
-                    foreach (var child in item.Children.Reverse()) pending.Push(child);
-                    if (!item.HasGeometry) continue;
-                    SectionBounds bounds;
-                    try { bounds = ItemBounds(item, scale); }
-                    catch (SectionException) { skipped++; continue; }
-                    var classification = SectionGeometry.Classify(bounds, boundaries, relation == "crossing", out var faces);
-                    if (classification == null || relation == "contained" && classification != "contained" ||
-                        !filters.All(filter => MatchesProperty(item, filter)))
-                        continue;
-                    var path = NavisContext.PathId(doc, item);
-                    if (string.IsNullOrEmpty(path)) { skipped++; continue; }
-                    if (rows.Count == MaxQueryMatches)
-                        throw new SectionException("query_too_broad", "The section matched more than 20,000 items. Narrow the region or add model or property filters.");
-                    var row = new Dictionary<string, object>
-                    {
-                        ["path_id"] = path, ["model_index"] = index, ["name"] = TextLimits.Truncate(item.DisplayName ?? "", 256),
-                        ["category"] = TextLimits.Truncate(NavisContext.CategoryOf(item) ?? "", 256), ["classification"] = classification
-                    };
-                    if (faces.Length > 0) row["boundary_ids"] = faces;
-                    rows.Add(row);
-                }
-                job.Progress("section_query", index + 1, doc.Models.Count);
+                scope["kind"] = "sources";
+                scope["model_indices"] = args.Raw("model_indices");
             }
-            if (job.CancelRequested) return new Dictionary<string, object> { ["status"] = "cancelled" };
-            EnsureScope();
-            var query = new QuerySnapshot
+            if (!scope.ContainsKey("visible_only")) scope["visible_only"] = args.Boolean("exclude_hidden", true);
+            selectors["scope"] = scope;
+            var granularity = ModelQueryScope.Granularity(args, structured ? "engineering_object" : "geometry");
+            var hidden = (bool)scope["visible_only"];
+            var filters = args.Has("properties") ? args.Array("properties", 0, 32).Select(ParseFilter).ToArray() : Array.Empty<QueryFilter>();
+            context.AddCheck((active, check) =>
             {
-                Id = Guid.NewGuid().ToString("N"), StateId = before.Id, Relation = relation,
-                Rows = rows, Skipped = skipped, Expires = DateTime.UtcNow.AddMinutes(10)
-            };
-            if (_queries.Count >= MaxQueries) _queries.Remove(_queries.Values.OrderBy(value => value.Expires).First().Id);
-            _queries.Add(query.Id, query);
-            return Page(doc, query, 0, limit);
+                check();
+                Bind(active);
+                if (Read(codec).Id != before.Id)
+                    throw new SectionException("section_state_changed", "Clipping changed after the section query.");
+            });
+            var candidates = context.CandidateItems(new SectionArguments(selectors), granularity);
+            var rows = new List<Dictionary<string, object>>();
+            var inspected = new Dictionary<string, SectionBounds>(StringComparer.Ordinal);
+            var empty = 0;
+            var invalid = 0;
+            var evaluated = 0;
+            foreach (var (path, item) in candidates)
+            {
+                context.Check();
+                if (!filters.All(filter => MatchesProperty(item, filter))) continue;
+                SectionBounds bounds;
+                try { bounds = ReadItemBounds(item, scale, hidden); }
+                catch (Exception error) when (error is SectionException || InterrogationProperties.AccessFailure(error))
+                { invalid++; continue; }
+                inspected.Add(path, bounds);
+                if (bounds == null) { empty++; continue; }
+                evaluated++;
+                var classification = SectionGeometry.Classify(bounds, boundaries, relation == "crossing", out var faces);
+                if (classification == null || relation == "contained" && classification != "contained") continue;
+                var row = new Dictionary<string, object>
+                {
+                    ["path_id"] = path, ["model_index"] = NavisContext.ModelIndexFromPath(path),
+                    ["name"] = TextLimits.Truncate(item.DisplayName ?? "", 256),
+                    ["category"] = TextLimits.Truncate(NavisContext.CategoryOf(item) ?? "", 256), ["classification"] = classification
+                };
+                if (faces.Length > 0) row["boundary_ids"] = faces;
+                rows.Add(row);
+            }
+            var metadata = new Dictionary<string, object> { ["relation"] = relation, ["state_id"] = before.Id,
+                ["context"] = Context(doc), ["method"] = "bounding_box", ["accuracy"] = "approximate",
+                ["frame"] = "federation_world", ["unit"] = "m", ["approximation"] = "axis_aligned_bounds",
+                ["evaluated_count"] = evaluated, ["captured_at"] = DateTime.UtcNow.ToString("o"),
+                ["skipped"] = new Dictionary<string, object> { ["empty_bounds"] = empty, ["invalid_bounds"] = invalid },
+                ["warnings"] = empty + invalid == 0 ? Array.Empty<string>() : new[] { "Some objects were skipped because their bounds were unusable." } };
+            if (invalid == 0)
+                SpatialService.WatchBounds(context, new SectionArguments(selectors), granularity, hidden,
+                    candidates.Select(candidate => candidate.Path).Where(inspected.ContainsKey).ToArray(),
+                    Array.Empty<string>(), null, false, (path, _) => inspected[path],
+                    item => filters.All(filter => MatchesProperty(item, filter)));
+            return context.Publish(route, granularity, rows, limit, metadata, true, invalid == 0 ? null : "invalid_bounds");
         }
+
 
         private static QueryFilter ParseFilter(object raw)
         {
@@ -128,19 +122,6 @@ namespace NavisCoord
                     }
                 }
             return false;
-        }
-
-        private static Dictionary<string, object> Page(Document doc, QuerySnapshot snapshot, int start, int limit)
-        {
-            var next = start + limit;
-            return new Dictionary<string, object>
-            {
-                ["status"] = "completed", ["relation"] = snapshot.Relation, ["state_id"] = snapshot.StateId, ["context"] = Context(doc),
-                ["method"] = "bounding_box", ["accuracy"] = "approximate", ["items"] = snapshot.Rows.Skip(start).Take(limit).ToArray(),
-                ["next_cursor"] = next < snapshot.Rows.Count ? snapshot.Id + "." + next.ToString(CultureInfo.InvariantCulture) : null,
-                ["warnings"] = snapshot.Skipped > 0 ? new[] { "bounds_are_approximate", $"items_with_unusable_bounds_or_ids:{snapshot.Skipped}" }
-                    : new[] { "bounds_are_approximate" }
-            };
         }
 
         private static void SaveViewpoint(Document doc, Snapshot before, SectionArguments args, bool dryRun, Dictionary<string, object> body)

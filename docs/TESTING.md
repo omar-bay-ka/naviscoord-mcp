@@ -95,6 +95,22 @@ The script runs three projected table jobs against a complete search result and 
 
 With both disposable sessions open, a cursor and an explicit path request from the first session were rejected on the second. A read job submitted to the second session was cancelled in read-only mode after retargeting the first. The Manage 2026 event probe logs revision observations in `interrogation-revision-events.txt`. Neither item transform overrides nor user-property edits advanced the revision in the fixture. Use a new initial call to see edits made after a timestamped capture. Additional release checks in the [implementation plan](MODEL-INTERROGATION-PLAN.md) cover the 2024 and 2025 builds, importer-specific property units, additional localizations, verified grid levels, and external property providers.
 
+### Live spatial and native set acceptance
+
+Use the disposable visibility fixture setup above and append `spatial_sets` after the fixture directory in the plug-in arguments. Run this check against the source server and the fixture's bridge.
+
+```powershell
+.venv-build/Scripts/python.exe scripts/spatial_sets_acceptance.py $fixture
+```
+
+The fixture opens copies of the survey STL, applies a rotated and scaled feet-based source transform, and checks the reported bounds in federation metres. The script checks nearest-result paging, spatial comparison, stale filtered membership, static creation from every page, native search creation and evaluation, verified membership updates, nested folders, rename and move, result-based isolation and appearance previews, section queries, live clash sides, dependency-blocked deletion, recursive deletion, and idempotent replay. Its native replacement probe verifies both explicit and search-set GUIDs, comments, and attached Clash Detective and TimeLiner sources after an explicit save and reopen of a disposable NWF.
+
+Identity-preserving set replacement is enabled for Manage 2026 API file build `23.3.1460.83`. Repeat the native probe against the installed SDK and application before enabling any other build. The public route returns `migration_capability_unverified` on hosts without a verified replacement profile. Appearance Profiler and external dependencies are reported as unverified in delete previews.
+
+Spatial reads use bounding boxes in federation world coordinates. Complete pages retain a shared `result_ref` for ten minutes within the cache budget. Consumers verify candidate membership and relevant bounds again before reuse, including changes that do not emit a model revision event. Continuation pages are pages of the captured snapshot. Broad scans can use `run_async=true`, with cooperative cancellation between native calls.
+
+On Manage 2026, a top-five geometry scan evaluated 22,465 bounds in 1.90 s on the architectural Hospital sample and 42,623 bounds in 8.52 s on the architectural and structural federation. Job status calls took at most 28 ms. These are workstation observations. A separate detached comparison used 20 selective region queries each on 10k, 100k, and 500k synthetic boxes. The scan averaged 1.53, 16.78, and 79.56 ms per query. An in-memory R-tree took 65, 840, and 4,573 ms to build and at most 0.024 ms per query with exact post-filtering. The two paths agreed on every match. The add-in uses a scan and avoids index build and invalidation costs.
+
 ### Autopruebas de PowerShell
 
 Los scripts de release llevan la suya dentro, porque son la parte del sistema

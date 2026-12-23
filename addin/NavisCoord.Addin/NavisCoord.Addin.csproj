@@ -97,6 +97,10 @@
       <HintPath>$(NavisworksRefDir)Autodesk.Navisworks.Clash.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Autodesk.Navisworks.Timeliner">
+      <HintPath>$(NavisworksRefDir)Autodesk.Navisworks.Timeliner.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Autodesk.Navisworks.Automation">
       <HintPath>$(NavisworksRefDir)Autodesk.Navisworks.Automation.dll</HintPath>
       <Private>false</Private>

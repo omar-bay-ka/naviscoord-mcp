@@ -34,9 +34,7 @@ namespace NavisCoord
         internal static void Bind(VisibilityModel model, int[] sources, ModelProperties.Binding binding, Action checkpoint)
         {
             if (binding.Name) return;
-            using (var condition = binding.Display
-                ? SearchCondition.HasPropertyByDisplayName(binding.Category, binding.Property)
-                : SearchCondition.HasPropertyByName(binding.Category, binding.Property))
+            using (var condition = NativeSetSearch.Property(binding.Category, binding.Property, binding.Display))
             {
                 foreach (var index in Find(model, sources, condition, checkpoint))
                 {

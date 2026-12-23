@@ -222,18 +222,11 @@ namespace NavisCoord
             foreach (var entry in WalkSets(doc.SelectionSets.RootItem))
             {
                 var saved = entry.Item1;
-                sets.Add(new Dictionary<string, object>
-                {
-                    ["name"] = entry.Item2,
-                    ["display_name"] = saved.DisplayName ?? string.Empty,
-                    ["guid"] = saved.Guid.ToString(),
-                    ["is_group"] = saved.IsGroup,
-                    ["item_count"] = (double?)ExplicitItems(saved as SelectionSet)?.Count ?? 0.0,
-                    // A search set stores the rule, not the result, so it has
-                    // no count until Navisworks re-evaluates it. Saying which
-                    // kind this is beats a zero that reads as "empty".
-                    ["is_search_set"] = saved is SelectionSet s && ExplicitItems(s) == null
-                });
+                var row = SavedSetService.Describe(saved);
+                row["name"] = entry.Item2;
+                row["is_group"] = saved.IsGroup;
+                row["is_search_set"] = saved is SelectionSet s && s.HasSearch;
+                sets.Add(row);
             }
             return new Dictionary<string, object> { ["sets"] = sets };
         }
@@ -1083,7 +1076,7 @@ namespace NavisCoord
                         string.Join(", ", SearchOperators.Known) + ".");
                 }
 
-                var baseCond = SearchCondition.HasPropertyByDisplayName(tab, prop);
+                var baseCond = NativeSetSearch.Property(tab, prop, true);
                 SearchCondition cond;
                 switch (test)
                 {
@@ -1500,6 +1493,7 @@ namespace NavisCoord
 
             var plan = new List<object>();
             var invalidPairs = new List<string>();
+            var explicitNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var toCreate = new List<(string Name, List<SelectionSet> SetsA, List<SelectionSet> SetsB, ClashTestType Type, double Tolerance)>();
 
             foreach (var raw in pairs)
@@ -1510,21 +1504,27 @@ namespace NavisCoord
                 var b = Json.Str(spec, "b");
                 var typeName = Json.Str(spec, "type", "Hard");
                 var toleranceM = Json.Num(spec, "tolerance_m", 0.001);
-                var name = $"{prefix} {a} vs {b}";
+                var explicitPair = spec.ContainsKey("sets_a_guids") || spec.ContainsKey("sets_b_guids");
+                var name = explicitPair ? Json.Str(spec, "name").Trim() : $"{prefix} {a} vs {b}";
 
                 // The server names the sets for each side, having matched the
                 // document's own against the profile's vocabulary. Falling
                 // back to `{prefix} - {code}` keeps an older caller working.
-                var namesA = Json.StrArr(spec, "sets_a");
-                var namesB = Json.StrArr(spec, "sets_b");
-                if (namesA.Count == 0) namesA = new List<string> { $"{prefix} - {a}" };
-                if (namesB.Count == 0) namesB = new List<string> { $"{prefix} - {b}" };
+                var namesA = Json.StrArr(spec, explicitPair ? "sets_a_guids" : "sets_a");
+                var namesB = Json.StrArr(spec, explicitPair ? "sets_b_guids" : "sets_b");
+                if (!explicitPair && namesA.Count == 0) namesA = new List<string> { $"{prefix} - {a}" };
+                if (!explicitPair && namesB.Count == 0) namesB = new List<string> { $"{prefix} - {b}" };
 
-                var setsA = namesA.Select(n => FindSet(doc, n)).Where(s => s != null).ToList();
-                var setsB = namesB.Select(n => FindSet(doc, n)).Where(s => s != null).ToList();
+                SelectionSet ResolveSide(string n) => !explicitPair ? FindSet(doc, n) :
+                    Guid.TryParse(n, out var guid) && guid != Guid.Empty ? LiveModelTargets.Set(doc, guid) : null;
+                var setsA = namesA.Select(ResolveSide).Where(s => s != null).ToList();
+                var setsB = namesB.Select(ResolveSide).Where(s => s != null).ToList();
                 var validType = Enum.TryParse<ClashTestType>(typeName, true, out var testType) &&
                                 Enum.IsDefined(typeof(ClashTestType), testType);
-                var invalid = string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)
+                var invalid = explicitPair && (name.Length == 0 || name.Length > 256 || !explicitNames.Add(name) ||
+                    namesA.Count == 0 || namesA.Count > 64 || namesB.Count == 0 || namesB.Count > 64)
+                    ? "Supply a unique test name and valid saved-set GUIDs on both sides."
+                    : !explicitPair && (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
                     ? "faltan disciplinas del par"
                     : !validType ? "tipo de test inválido: " + typeName
                     : double.IsNaN(toleranceM) || double.IsInfinity(toleranceM) || toleranceM < 0
@@ -1572,36 +1572,34 @@ namespace NavisCoord
                 verificationSource: VerificationSources.NotApplicable, dryRun: true);
             }
 
-            var created = 0;
+            var created = new List<(string Name, List<SelectionSet> SetsA, List<SelectionSet> SetsB, ClashTestType Type, double Tolerance)>();
+            var uncertain = new List<string>();
             foreach (var spec in toCreate)
             {
                 if (spec.SetsA.Count == 0 || spec.SetsB.Count == 0) continue;
 
-                if (replace)
+                try
                 {
-                    var duplicate = clash.TestsData.Tests
-                        .OfType<ClashTest>()
-                        .FirstOrDefault(t => string.Equals(t.DisplayName, spec.Name, StringComparison.OrdinalIgnoreCase));
-                    if (duplicate != null) clash.TestsData.TestsRemove(duplicate);
+                    using var test = new ClashTest { DisplayName = spec.Name, TestType = spec.Type, Tolerance = spec.Tolerance };
+                    // A native selection source resolves the saved set again when the test runs.
+                    using var sourcesA = SourcesFor(doc, spec.SetsA);
+                    using var sourcesB = SourcesFor(doc, spec.SetsB);
+                    test.SelectionA.Selection.CopyFrom(sourcesA);
+                    test.SelectionB.Selection.CopyFrom(sourcesB);
+                    if (replace)
+                    {
+                        var duplicate = clash.TestsData.Tests.OfType<ClashTest>()
+                            .FirstOrDefault(t => string.Equals(t.DisplayName, spec.Name, StringComparison.OrdinalIgnoreCase));
+                        if (duplicate != null) clash.TestsData.TestsRemove(duplicate);
+                    }
+                    clash.TestsData.TestsAddCopy(test);
+                    created.Add(spec);
                 }
-
-                var test = new ClashTest
+                catch (Exception ex)
                 {
-                    DisplayName = spec.Name,
-                    TestType = spec.Type,
-                    Tolerance = spec.Tolerance
-                };
-                // Pointed at the SETS, not at a snapshot of their contents.
-                //
-                // Copying the explicit items froze whatever the set held the
-                // moment the matrix was built, so a set rebuilt afterwards
-                // left the test comparing yesterday's elements — and it made
-                // search sets unusable, because they have no items to copy.
-                // A selection source resolves at run time and works for both.
-                test.SelectionA.Selection.CopyFrom(SourcesFor(doc, spec.SetsA));
-                test.SelectionB.Selection.CopyFrom(SourcesFor(doc, spec.SetsB));
-                clash.TestsData.TestsAddCopy(test);
-                created++;
+                    uncertain.Add(spec.Name + ": " + ex.Message);
+                    break;
+                }
             }
 
             // Re-read each created test and check what it actually IS, not
@@ -1611,19 +1609,19 @@ namespace NavisCoord
             // never bound.
             var verified = new List<object>();
             var soundTests = 0;
-            foreach (var spec in toCreate)
+            foreach (var spec in created)
             {
-                if (spec.SetsA.Count == 0 || spec.SetsB.Count == 0) continue;
                 var live = doc.GetClash().TestsData.Tests
                     .OfType<ClashTest>()
                     .FirstOrDefault(t => string.Equals(t.DisplayName, spec.Name,
                         StringComparison.OrdinalIgnoreCase));
-                var sourcesA = live == null ? 0 : SourceGuids(doc, live.SelectionA).Count;
-                var sourcesB = live == null ? 0 : SourceGuids(doc, live.SelectionB).Count;
+                var guidsA = live == null ? new List<string>() : SourceGuids(doc, live.SelectionA);
+                var guidsB = live == null ? new List<string>() : SourceGuids(doc, live.SelectionB);
                 var sound = live != null &&
                             live.TestType == spec.Type &&
                             Math.Abs(live.Tolerance - spec.Tolerance) < 0.0001 &&
-                            sourcesA > 0 && sourcesB > 0;
+                            new HashSet<string>(guidsA).SetEquals(spec.SetsA.Select(item => item.Guid.ToString())) &&
+                            new HashSet<string>(guidsB).SetEquals(spec.SetsB.Select(item => item.Guid.ToString()));
                 if (sound) soundTests++;
                 verified.Add(new Dictionary<string, object>
                 {
@@ -1632,8 +1630,8 @@ namespace NavisCoord
                     ["type_ok"] = live != null && live.TestType == spec.Type,
                     ["tolerance_ok"] = live != null &&
                                        Math.Abs(live.Tolerance - spec.Tolerance) < 0.0001,
-                    ["sources_a"] = (double)sourcesA,
-                    ["sources_b"] = (double)sourcesB,
+                    ["sources_a"] = (double)guidsA.Count,
+                    ["sources_b"] = (double)guidsB.Count,
                     ["ok"] = sound
                 });
             }
@@ -1642,14 +1640,16 @@ namespace NavisCoord
             {
                 ["action"] = "build_matrix",
                 ["planned"] = plan,
-                ["created"] = (double)created,
+                ["created"] = (double)created.Count,
+                ["uncertain"] = uncertain,
                 ["verified_in_document"] = verified
             },
-            requested: toCreate.Count, applied: created,
-            verified: Math.Min(created, soundTests),
+            requested: toCreate.Count, applied: created.Count,
+            verified: Math.Min(created.Count, soundTests),
             verificationSource: VerificationSources.SelectionSourceReread,
-            warnings: soundTests < created
-                ? new[] { (created - soundTests) + " test(s) se crearon pero no releen con el " +
+            blocked: uncertain.Count,
+            warnings: soundTests < created.Count
+                ? new[] { (created.Count - soundTests) + " test(s) se crearon pero no releen con el " +
                           "tipo, la tolerancia o las fuentes esperadas." }
                 : null);
         }

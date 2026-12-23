@@ -49,24 +49,29 @@ namespace NavisCoord
             return result;
         }
 
-        internal static string SourceName(VisibilityModel model, int index)
+        internal static string SourceName(VisibilityModel model, int index) => SourceName(model.Document, index);
+
+        private static string SourceName(Autodesk.Navisworks.Api.Document doc, int index)
         {
-            var source = model.Document.Models[index];
+            var source = doc.Models[index];
             return ModelNames.Decode(Path.GetFileName(string.IsNullOrWhiteSpace(source.SourceFileName)
                 ? source.FileName ?? "" : source.SourceFileName));
         }
 
-        internal static IEnumerable<int> ResolveSources(VisibilityModel model, SectionArguments criterion)
+        internal static IEnumerable<int> ResolveSources(VisibilityModel model, SectionArguments criterion) =>
+            ResolveSources(model.Document, criterion);
+
+        internal static IEnumerable<int> ResolveSources(Autodesk.Navisworks.Api.Document doc, SectionArguments criterion)
         {
             if (criterion.Has("model_indices") == criterion.Has("source_names"))
                 throw SectionArguments.Invalid("source_model", "either model_indices or source_names");
             if (criterion.Has("model_indices"))
                 return criterion.Array("model_indices", 1, 1024)
-                    .Select(raw => SectionArguments.Integer(raw, "model_indices", 0, model.Roots.Count - 1)).ToArray();
+                    .Select(raw => SectionArguments.Integer(raw, "model_indices", 0, doc.Models.Count - 1)).ToArray();
 
             return Strings(criterion, "source_names", 1, 1024).Select(name =>
             {
-                var matches = Enumerable.Range(0, model.Roots.Count).Where(i => Same(SourceName(model, i), name)).ToArray();
+                var matches = Enumerable.Range(0, doc.Models.Count).Where(i => Same(SourceName(doc, i), name)).ToArray();
                 if (matches.Length != 1)
                     throw new SectionException(matches.Length == 0 ? "source_not_found" : "ambiguous_source_model",
                         $"Source name '{name}' must identify one loaded model.",

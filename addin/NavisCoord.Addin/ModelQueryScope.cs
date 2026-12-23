@@ -24,7 +24,7 @@ namespace NavisCoord
                 throw SectionArguments.Invalid("scope", "selectors matching the scope kind and at most one source restriction");
 
             var sources = hasSources ? new HashSet<int>(VisibilityTargets.ResolveSources(model, args)) : null;
-            IEnumerable<int> roots = model.Roots;
+            IEnumerable<int> roots = model.Roots.Where(index => index >= 0);
             switch (kind)
             {
                 case "current_selection":

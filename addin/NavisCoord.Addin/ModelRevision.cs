@@ -47,6 +47,7 @@ namespace NavisCoord
                 doc.Models.SceneLoaded += ModelChanged;
                 doc.ActiveSheetChanged += ModelChanged;
                 doc.UnitsChanged += ModelChanged;
+                doc.FilesUpdated += ModelChanged;
                 doc.CurrentSelection.Changed += SelectionChanged;
                 doc.SelectionSets.Changed += SetsChanged;
                 doc.Grids.Changed += GridsChanged;
@@ -60,6 +61,7 @@ namespace NavisCoord
                 doc.Models.SceneLoaded -= ModelChanged;
                 doc.ActiveSheetChanged -= ModelChanged;
                 doc.UnitsChanged -= ModelChanged;
+                doc.FilesUpdated -= ModelChanged;
                 doc.CurrentSelection.Changed -= SelectionChanged;
                 doc.SelectionSets.Changed -= SetsChanged;
                 doc.Grids.Changed -= GridsChanged;

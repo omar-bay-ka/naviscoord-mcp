@@ -114,7 +114,8 @@ class TestRegistration:
         import inspect
 
         params = inspect.signature(M.navis_list_search_sets).parameters
-        assert not params, f"navis_list_search_sets debería no tomar argumentos: {list(params)}"
+        assert all(param.default is not inspect.Parameter.empty for param in params.values())
+        assert "dry_run" not in params and "idempotency_key" not in params
 
 
 # ----------------------------------------------------------- mapeo de rutas

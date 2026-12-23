@@ -208,7 +208,8 @@ class QueryRow(BaseModel):
 
 
 class QueryPage(BaseModel):
-    status: Literal["completed"]
+    model_config = ConfigDict(extra="allow")
+    status: Literal["completed", "partial"]
     relation: Relation
     state_id: str
     context: Coordinates
@@ -282,6 +283,8 @@ def call(state: Any, operation: str, values: dict[str, Any], *, write: bool = Fa
         body["expected_document_fingerprint"] = state.require_mutable(values.get("expected_document_fingerprint", ""))
     if "expected_model_revision" in body:
         state.bridge.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
+    if "result_ref" in body:
+        state.bridge.require("model/spatial", since="the shared result-reference add-in")
     state.bridge.require(route, since="the sectioning-enabled add-in")
     try:
         return state.bridge.call(route, body, mutating=write)
@@ -295,17 +298,20 @@ def query(state: Any, values: dict[str, Any]) -> dict[str, Any]:
     route = "section/query_items"
     body = payload(values)
     if "cursor" in body:
-        forbidden = {"relation", "model_indices", "properties"} & body.keys()
+        forbidden = set(body) - {"cursor", "limit", "exclude_hidden"}
         if forbidden or not body.pop("exclude_hidden", True):
             raise ArgumentError([{"parameter": "cursor", "detail": "Use a cursor with only an optional page limit."}])
         return call(state, "query_items", body)
     if "relation" not in body:
         raise ArgumentError([{"parameter": "relation", "detail": "Supply a relationship for the first page."}])
-    state.bridge.require(route, since="the sectioning-enabled add-in")
     session = state.bridge.snapshot()
-    if session.document_fingerprint:
-        body["expected_document_fingerprint"] = session.document_fingerprint
-    return state.bridge.submit_job(route, body, target_id=session.target_id)
+    state.bridge.require(route, since="the sectioning-enabled add-in", session=session)
+    if {"scope", "where", "case_sensitive", "granularity"} & body.keys():
+        state.bridge.require("model/spatial", since="the structured section-query add-in", session=session)
+    fingerprint = values.get("expected_document_fingerprint") or session.document_fingerprint
+    if fingerprint:
+        body["expected_document_fingerprint"] = fingerprint
+    return state.bridge.submit_job(route, body, target_id=session.target_id, session=session)
 
 
 def capture(state: Any, values: dict[str, Any]) -> dict[str, Any]:

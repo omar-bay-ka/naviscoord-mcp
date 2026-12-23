@@ -25,6 +25,9 @@ namespace NavisCoord
             public int Matches, Unverifiable, Unmapped, Bytes;
             public bool IdentifierLookup;
             public Dependencies Dependency;
+            public string Producer;
+            public bool Membership = true;
+            public Dictionary<string, object> Metadata;
         }
 
         internal sealed class Dependencies
@@ -33,6 +36,9 @@ namespace NavisCoord
             public Dictionary<string, object> LiveScope;
             public string ScopeMask;
             public Dependencies Reference;
+            public Action<Document, Action> Check;
+            public Action<Action> RecheckMembership;
+            public ISet<int> SourceIndices;
         }
 
         internal readonly ModelRevision Revision = new ModelRevision();
@@ -51,14 +57,36 @@ namespace NavisCoord
             };
         }
 
-        internal static VisibilityModel CreateModel(Document doc, Action checkpoint)
+        internal static VisibilityModel CreateModel(Document doc, Action checkpoint, ISet<int> sources = null)
         {
             var nodes = 0;
             return new VisibilityModel(doc, () =>
             {
                 if (++nodes > 1000000) throw new SectionException("search_budget", "The model exceeds the one million node traversal limit.");
                 checkpoint();
-            });
+            }, sources);
+        }
+
+        internal static IEnumerable<(int Index, int Representative, ModelQueryMatcher.Hit Hit)> CandidateHits(
+            VisibilityModel model, ModelQueryScope scope, ModelQueryMatcher matcher, string granularity,
+            Action checkpoint, HashSet<int> legacy = null)
+        {
+            matcher.BindDisplayNames(scope, checkpoint);
+            var native = matcher.NativeCandidates(scope, checkpoint);
+            for (var index = 0; index < scope.Included.Length; index++)
+            {
+                checkpoint();
+                if (!scope.Included[index] || legacy != null && !legacy.Contains(index) ||
+                    native != null && !native.Contains(index)) continue;
+                var hit = matcher.Match(index);
+                if (hit.Match == false) continue;
+                var representative = hit.Match == true ? ModelQueryScope.Representative(model, index, granularity) : -1;
+                if (representative >= 0 && !scope.Included[representative]) representative = -1;
+                yield return (index, representative, hit);
+            }
+            if (!scope.Included.Any(value => value)) yield break;
+            matcher.BindUnobserved(scope, checkpoint);
+            matcher.Validate();
         }
 
         internal Dependencies CaptureDependencies(ModelQueryScope scope, object rawScope)
@@ -72,15 +100,17 @@ namespace NavisCoord
             };
         }
 
-        internal void ValidateDependencies(Document doc, Dependencies dependency, Action checkpoint)
+        internal void ValidateDependencies(Document doc, Dependencies dependency, Action checkpoint, bool retained = true)
         {
             if (dependency == null) return;
             if (dependency.Selection.HasValue && dependency.Selection.Value != Revision.Selection ||
                 dependency.Sets.HasValue && dependency.Sets.Value != Revision.Sets)
                 throw new SectionException("search_scope_changed", "The live selection or saved sets changed.");
-            ValidateDependencies(doc, dependency.Reference, checkpoint);
+            ValidateDependencies(doc, dependency.Reference, checkpoint, retained);
+            dependency.Check?.Invoke(doc, checkpoint);
+            if (retained) dependency.RecheckMembership?.Invoke(checkpoint);
             if (dependency.LiveScope == null) return;
-            var model = CreateModel(doc, checkpoint);
+            var model = CreateModel(doc, checkpoint, dependency.SourceIndices);
             var scope = new ModelQueryScope(model, new SectionArguments(dependency.LiveScope), checkpoint);
             if (VisibilityService.Mask(scope.Included) != dependency.ScopeMask)
                 throw new SectionException("search_scope_changed", "The visible or saved-set membership changed.");
@@ -106,7 +136,7 @@ namespace NavisCoord
 
         private Snapshot FindResult(string id, string fingerprint, string revision, Action checkpoint)
         {
-            if (!_queries.TryGetValue(id, out var snapshot) || snapshot.Status != "completed" ||
+            if (!_queries.TryGetValue(id, out var snapshot) || snapshot.Status != "completed" || !snapshot.Membership ||
                 snapshot.Expires <= DateTime.UtcNow || snapshot.Fingerprint != fingerprint || snapshot.Revision != revision)
                 throw new SectionException("search_result_stale", "The complete result expired or the model changed.");
             ValidateDependencies(Router.RequireDocument(), snapshot.Dependency, checkpoint);
@@ -115,6 +145,50 @@ namespace NavisCoord
 
         internal Dictionary<string, object> ExecuteSelectionQuery(Dictionary<string, object> payload, Action checkpoint)
             => Execute(payload, null, checkpoint);
+
+        internal Dictionary<string, object> Publish(Document doc, string producer, string fingerprint, string revision,
+            string granularity, List<Dictionary<string, object>> rows, int limit, Action checkpoint,
+            Dependencies dependency = null, Dictionary<string, object> metadata = null, bool membership = true,
+            string stopReason = null, string targetId = null)
+        {
+            checkpoint();
+            if (!Equals(doc, Router.RequireDocument()) || Revision.Current(doc) != revision ||
+                DocumentContext.Fingerprint(doc) != fingerprint)
+                throw new SectionException("model_revision_changed", "The active model changed during the query.");
+            ValidateDependencies(doc, dependency, checkpoint, retained: false);
+            var entry = new Snapshot { Fingerprint = fingerprint, Revision = revision, Granularity = granularity,
+                Producer = producer, Membership = membership, Dependency = dependency, Metadata = metadata, TargetId = targetId,
+                Rows = rows, Matches = rows.Count, Counts = new Dictionary<int, int>(),
+                Expires = DateTime.UtcNow.AddMinutes(10), Status = stopReason == null ? "completed" : "partial",
+                StopReason = stopReason };
+            var metadataBytes = metadata == null ? 0 : Encoding.UTF8.GetByteCount(Json.Write(metadata));
+            if (metadataBytes > PageBytes)
+                throw new SectionException("search_budget", "The result metadata exceeds the page budget.");
+            entry.Bytes = metadataBytes * 3;
+            foreach (var row in rows)
+            {
+                checkpoint();
+                var size = Encoding.UTF8.GetByteCount(Json.Write(row));
+                entry.Bytes += size * 3 + 512;
+                if (size + metadataBytes > PageBytes || entry.Bytes > CacheBytes || rows.Count > MaxMatches)
+                    throw new SectionException("search_budget", "The result exceeds the shared retention budget.");
+                if (row.TryGetValue("model_index", out var index) && index is int modelIndex)
+                    entry.Counts[modelIndex] = entry.Counts.TryGetValue(modelIndex, out var count) ? count + 1 : 1;
+            }
+            var id = Guid.NewGuid().ToString("N");
+            Retain(id, entry);
+            return Page(id, entry, 0, limit);
+        }
+
+        private void Retain(string id, Snapshot entry)
+        {
+            foreach (var expired in _queries.Where(pair => pair.Value.Expires <= DateTime.UtcNow ||
+                pair.Value.Revision != entry.Revision).Select(pair => pair.Key).ToArray())
+                _queries.Remove(expired);
+            while (_queries.Count > 0 && (_queries.Count >= 8 || _queries.Values.Sum(value => value.Bytes) + entry.Bytes > CacheBytes))
+                _queries.Remove(_queries.OrderBy(pair => pair.Value.Expires).First().Key);
+            _queries[id] = entry;
+        }
 
         public Dictionary<string, object> Execute(Dictionary<string, object> payload, JobManager.Job job = null, Action check = null)
         {
@@ -148,12 +222,7 @@ namespace NavisCoord
                 var id = Guid.NewGuid().ToString("N");
                 if (!countOnly && (entry.Rows.Count > 0 || entry.Status == "completed"))
                 {
-                    foreach (var expired in _queries.Where(pair => pair.Value.Expires <= DateTime.UtcNow ||
-                        pair.Value.Revision != revision).Select(pair => pair.Key).ToArray())
-                        _queries.Remove(expired);
-                    while (_queries.Count >= 8 || _queries.Values.Sum(value => value.Bytes) + entry.Bytes > CacheBytes)
-                        _queries.Remove(_queries.OrderBy(pair => pair.Value.Expires).First().Key);
-                    _queries[id] = entry;
+                    Retain(id, entry);
                 }
                 return Page(countOnly ? null : id, entry, 0, limit);
             }
@@ -228,18 +297,10 @@ namespace NavisCoord
             var found = new SortedDictionary<int, (int Index, object[] Evidence)>();
             try
             {
-                matcher.BindDisplayNames(scope, checkpoint);
-                var candidates = matcher.NativeCandidates(scope, checkpoint);
-                for (var index = 0; index < scope.Included.Length; index++)
+                foreach (var (index, representative, hit) in CandidateHits(model, scope, matcher, granularity, checkpoint, legacy))
                 {
-                    checkpoint();
-                    if (!scope.Included[index] || (legacy != null && !legacy.Contains(index)) ||
-                        (candidates != null && !candidates.Contains(index))) continue;
-                    var hit = matcher.Match(index);
                     if (hit.Match == null) { entry.Unverifiable++; continue; }
-                    if (hit.Match == false) continue;
-                    var representative = ModelQueryScope.Representative(model, index, granularity);
-                    if (representative < 0 || !scope.Included[representative])
+                    if (representative < 0)
                     {
                         entry.Unmapped++;
                         continue;
@@ -248,12 +309,6 @@ namespace NavisCoord
                     if (found.Count >= MaxMatches && !countOnly)
                         throw new SectionException("search_budget", "The result exceeds the retained path limit.");
                     found.Add(representative, (index, countOnly ? null : hit.Evidence));
-                }
-                // An empty scope can be valid even when it has no item from which to bind a property.
-                if (scope.Included.Any(value => value))
-                {
-                    matcher.BindUnobserved(scope, checkpoint);
-                    matcher.Validate();
                 }
                 checkpoint();
             }
@@ -296,22 +351,24 @@ namespace NavisCoord
             return entry;
         }
 
-        private Dictionary<string, object> Continue(Document doc, string cursor, int limit, string fingerprint, string revision, Action checkpoint)
+        internal Dictionary<string, object> Continue(Document doc, string cursor, int limit, string fingerprint, string revision,
+            Action checkpoint, string producer = null)
         {
             var parts = cursor.Split('.');
             if (parts.Length != 2 || !_queries.TryGetValue(parts[0], out var snapshot) ||
                 snapshot.Expires <= DateTime.UtcNow || snapshot.Fingerprint != fingerprint || snapshot.Revision != revision ||
+                snapshot.Producer != producer ||
                 !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
                 start < 0 || start >= snapshot.Rows.Count)
                 throw new SectionException("search_cursor_stale", "Search results expired or the model changed.");
-            ValidateDependencies(doc, snapshot.Dependency, checkpoint);
+            ValidateDependencies(doc, snapshot.Dependency, checkpoint, retained: false);
             return Page(parts[0], snapshot, start, limit);
         }
 
         private static Dictionary<string, object> Page(string id, Snapshot entry, int start, int limit)
         {
             var items = new List<Dictionary<string, object>>();
-            var bytes = 0;
+            var bytes = entry.Metadata == null ? 0 : Encoding.UTF8.GetByteCount(Json.Write(entry.Metadata));
             for (var i = start; i < entry.Rows.Count && items.Count < limit; i++)
             {
                 var size = Encoding.UTF8.GetByteCount(Json.Write(entry.Rows[i])) + 2;
@@ -321,7 +378,7 @@ namespace NavisCoord
             }
             var next = start + items.Count;
             var complete = entry.Status == "completed";
-            return new Dictionary<string, object>
+            var page = new Dictionary<string, object>
             {
                 ["status"] = entry.Status, ["document_fingerprint"] = entry.Fingerprint, ["model_revision"] = entry.Revision,
                 ["target_id"] = entry.TargetId,
@@ -332,10 +389,13 @@ namespace NavisCoord
                 ["complete"] = complete, ["stop_reason"] = entry.StopReason,
                 ["identifier_match"] = !entry.IdentifierLookup ? null : !complete ? "unknown" :
                     entry.Matches == 0 ? "no_match" : entry.Matches == 1 ? "unique" : "ambiguous",
-                ["result_ref"] = complete ? id : null, ["items"] = items,
+                ["result_ref"] = complete && entry.Membership ? id : null, ["items"] = items,
                 ["resolved_criteria"] = entry.Criteria,
                 ["next_cursor"] = next < entry.Rows.Count ? id + "." + next.ToString(CultureInfo.InvariantCulture) : null
             };
+            if (entry.Metadata != null)
+                foreach (var field in entry.Metadata) page[field.Key] = field.Value;
+            return page;
         }
     }
 }

@@ -51,6 +51,8 @@ from . import section_tools as section
 from . import visibility_tools as visibility
 from . import model_tools as model_tools
 from . import interrogation_tools as interrogation
+from . import spatial_tools as spatial
+from . import set_tools as saved_sets
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -701,7 +703,14 @@ def _envelope(
 
 @mcp.tool(annotations=_read_only("Conjuntos de búsqueda del documento"))
 @_guard
-def navis_list_search_sets() -> dict[str, Any]:
+def navis_list_search_sets(
+    name: str | None = None,
+    folder: saved_sets.SetRef | None = None,
+    kind: saved_sets.Kind | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
     """Lista los conjuntos de selección del documento. No modifica nada.
 
     Es la lectura con la que se comprueba lo que `navis_build_search_sets`
@@ -713,6 +722,8 @@ def navis_list_search_sets() -> dict[str, Any]:
     reevaluarla — se devuelve `null` en vez de un cero que se leería como
     «vacío».
     """
+    if any(value is not None for value in (name, folder, kind, limit, cursor)) or expected_document_fingerprint:
+        return spatial.read(STATE, "sets/catalog", locals())
     session = STATE.bridge.resolve()
     raw = STATE.bridge.list_sets()
 
@@ -720,13 +731,16 @@ def navis_list_search_sets() -> dict[str, Any]:
     for entry in raw.get("sets") or []:
         is_group = bool(entry.get("is_group"))
         count = entry.get("item_count")
-        explicit = not is_group and isinstance(count, (int, float)) and count > 0
+        kind = entry.get("kind")
+        if kind not in {"folder", "explicit", "search", "unknown"}:
+            kind = "folder" if is_group else "search" if entry.get("is_search_set") else "explicit" if isinstance(count, (int, float)) else "unknown"
         sets.append(
             {
                 "name": entry.get("name") or "",
                 "guid": entry.get("guid") or "",
-                "kind": "folder" if is_group else ("explicit" if explicit else "search"),
-                "item_count": int(count) if explicit else None,
+                "kind": kind,
+                "item_count": int(count) if kind == "explicit" and isinstance(count, (int, float)) else None,
+                **{field: entry[field] for field in ("display_name", "path", "parent_guid") if field in entry},
             }
         )
 
@@ -746,6 +760,7 @@ def navis_list_search_sets() -> dict[str, Any]:
         "count": len(sets),
         "sets": sets,
         "warnings": warnings,
+        **({"sets_revision": raw["sets_revision"]} if "sets_revision" in raw else {}),
     }
 
 
@@ -1153,6 +1168,7 @@ def navis_build_clash_matrix(
     replace_existing: bool = False,
     expected_document_fingerprint: str = "",
     idempotency_key: str = "",
+    pairs: Annotated[list[saved_sets.ClashPair], Field(min_length=1, max_length=128)] | None = None,
 ) -> dict[str, Any]:
     """Genera la suite completa de tests disciplina contra disciplina.
 
@@ -1173,6 +1189,18 @@ def navis_build_clash_matrix(
     # `clash_matrix.pairs` (this server's format) or `clash.pairs` (the
     # add-in's, the one navis_configure applies): the same profile must not
     # be accepted by one step and refused by the next.
+    if pairs is not None:
+        session = STATE.bridge.resolve(for_mutation=True)
+        STATE.bridge.require("sets/catalog", since="the explicit clash-set add-in", session=session)
+        fingerprint = STATE.require_mutable(expected_document_fingerprint, session=session)
+        specs = [{
+            "name": pair.name,
+            "sets_a_guids": [item.guid for item in pair.sets_a],
+            "sets_b_guids": [item.guid for item in pair.sets_b],
+            "type": pair.type,
+            "tolerance_m": pair.tolerance_m,
+        } for pair in pairs]
+        return STATE.bridge.build_matrix(specs, prefix, dry_run, replace_existing, fingerprint, idempotency_key, session=session)
     pairs = STATE.profile.clash_pairs()
     if not pairs:
         return {
@@ -1893,6 +1921,219 @@ def navis_pdf_report(
     return payload
 
 
+@mcp.tool(annotations=_read_only("Find model items in a spatial region"))
+@_guard
+def navis_spatial_search_region(
+    region: spatial.Region | None = None,
+    relation: spatial.RegionRelation | None = None,
+    padding: spatial.Length | None = None,
+    contact: spatial.Contact | None = None,
+    scope: model_tools.Scope | None = None,
+    where: model_tools.Where | None = None,
+    granularity: model_tools.Granularity | None = None,
+    case_sensitive: bool | None = None,
+    include_bounds: bool | None = None,
+    tolerance: spatial.Length | None = None,
+    up_vector: section.Vec3 | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Screen world-space bounds against XYZ, item-union bounds, or an elevation slab.
+
+    Accepts typed property filters and model scopes. Defaults to inclusive overlap.
+    Room and shaft results use approximate bounds. Use a cursor to page or a complete
+    result_ref to pass the entire result to another tool.
+    """
+    return spatial.read(STATE, "model/spatial", locals(), operation="region")
+
+
+@mcp.tool(annotations=_read_only("Find nearby or nearest model items"))
+@_guard
+def navis_spatial_find_nearby(
+    reference: spatial.Reference | None = None,
+    max_distance: spatial.Length | None = None,
+    top_n: spatial.TopN | None = None,
+    metric: spatial.Metric | None = None,
+    group_by: Literal["combined", "reference"] | None = None,
+    exclude_reference: bool | None = None,
+    scope: model_tools.Scope | None = None,
+    where: model_tools.Where | None = None,
+    granularity: model_tools.Granularity | None = None,
+    case_sensitive: bool | None = None,
+    include_bounds: bool | None = None,
+    tolerance: spatial.Length | None = None,
+    up_vector: section.Vec3 | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Return elements within a distance, the nearest N, or both.
+
+    Each reference is measured independently. The default metric is minimum AABB
+    distance in federation metres. Use Clash Detective to verify physical clearance.
+    """
+    return spatial.read(STATE, "model/spatial", locals(), operation="nearby")
+
+
+@mcp.tool(annotations=_read_only("Find model items by spatial relationship"))
+@_guard
+def navis_spatial_find_by_relation(
+    references: spatial.Items | None = None,
+    relation: spatial.Relation | None = None,
+    max_gap: spatial.Length | None = None,
+    min_distance: spatial.Length | None = None,
+    max_distance: spatial.Length | None = None,
+    metric: spatial.Metric | None = None,
+    contact: spatial.Contact | None = None,
+    exclude_reference: bool | None = None,
+    scope: model_tools.Scope | None = None,
+    where: model_tools.Where | None = None,
+    granularity: model_tools.Granularity | None = None,
+    case_sensitive: bool | None = None,
+    include_bounds: bool | None = None,
+    tolerance: spatial.Length | None = None,
+    up_vector: section.Vec3 | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Find candidates above, below, beside, overlapping, or separated from references.
+
+    Directly above or below requires positive horizontal projection overlap. Results
+    contain occurrence paths and reference evidence for AABB screening.
+    """
+    return spatial.read(STATE, "model/spatial", locals(), operation="relation")
+
+
+@mcp.tool(annotations=_read_only("Compare world-space item bounds"))
+@_guard
+def navis_spatial_compare_items(
+    path_ids: spatial.ComparisonPaths | None = None,
+    up_vector: section.Vec3 | None = None,
+    tolerance: spatial.Length | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+) -> dict[str, Any]:
+    """Compare pairs of explicit occurrence paths from the same document revision.
+
+    Reports bounding-box centers, offsets, distances, intersection and containment.
+    A comparison page contains pairs and does not represent a selectable result.
+    """
+    return spatial.read(STATE, "model/spatial", locals(), operation="compare")
+
+
+@mcp.tool(annotations=_read_only("Inspect a saved Navisworks set"))
+@_guard
+def navis_get_set(
+    set_ref: saved_sets.SetRef | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Read saved-item metadata and stored explicit members or native search criteria."""
+    return spatial.read(STATE, "sets/get", locals())
+
+
+@mcp.tool(annotations=_read_only("Evaluate a saved Navisworks set"))
+@_guard
+def navis_evaluate_set(
+    set_ref: saved_sets.SetRef | None = None,
+    where: model_tools.Where | None = None,
+    case_sensitive: bool | None = None,
+    limit: model_tools.PageLimit | None = None,
+    cursor: str | None = None,
+    expected_document_fingerprint: str = "",
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Evaluate current membership without changing selection. A complete result_ref covers every page."""
+    return spatial.read(STATE, "sets/evaluate", locals())
+
+
+@mcp.tool(annotations=_additive("Create a native set or folder", idempotent=True))
+@_guard
+def navis_create_set(
+    name: str | None = None,
+    definition: saved_sets.Definition | None = None,
+    parent_guid: str | None = None,
+    allow_empty: bool | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview creation of one native static set, dynamic search set, or folder.
+
+    Static sets accept current selection, occurrence paths, evaluated sets, or a
+    complete result_ref. Apply using the preview plan and an idempotency key.
+    """
+    return saved_sets.mutate(STATE, "create", locals())
+
+
+@mcp.tool(annotations=_destructive("Update native saved-set contents", idempotent=True))
+@_guard
+def navis_update_set(
+    set_ref: saved_sets.GuidRef | None = None,
+    change: saved_sets.ContentChange | None = None,
+    allow_empty: bool | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: str | None = None,
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview a membership edit or replacement search definition.
+
+    Applying requires a host with verified identity-preserving replacement support.
+    """
+    return saved_sets.mutate(STATE, "update", locals())
+
+
+@mcp.tool(annotations=_destructive("Rename or move a native saved item", idempotent=True))
+@_guard
+def navis_organize_set(
+    set_ref: saved_sets.GuidRef | None = None,
+    change: saved_sets.Organization | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview one native rename or move. Omit the destination GUID to move to the Sets root."""
+    return saved_sets.mutate(STATE, "organize", locals())
+
+
+@mcp.tool(annotations=_destructive("Delete one native saved set or folder", idempotent=True))
+@_guard
+def navis_delete_set(
+    set_ref: saved_sets.GuidRef | None = None,
+    recursive: bool | None = None,
+    acknowledge_unverified_dependencies: bool | None = None,
+    dry_run: bool = True,
+    plan_id: str | None = None,
+    expected_document_fingerprint: str = "",
+    idempotency_key: str | None = None,
+    run_async: bool = False,
+) -> dict[str, Any]:
+    """Preview deletion, inspect dependency coverage, then apply using the bound plan.
+
+    Nonempty folders require recursive=true. Known dependencies block deletion.
+    """
+    return saved_sets.mutate(STATE, "delete", locals())
+
+
 @mcp.tool(annotations=_read_only("Search model items"))
 @_guard
 def navis_search_items(
@@ -2275,7 +2516,7 @@ def visibility_show_items(
 @mcp.tool(annotations=_destructive("isolate items"))
 @_guard
 def visibility_isolate_items(
-    targets: visibility.ItemSelector,
+    targets: visibility.IsolateSelector,
     mode: visibility.Mode = "replace",
     dry_run: bool = True,
     expected_document_fingerprint: str = "",
@@ -2284,7 +2525,7 @@ def visibility_isolate_items(
     run_async: bool = False,
     expected_model_revision: visibility.Name | None = None,
 ) -> visibility.MutationOutput:
-    """Keep the specified paths or current selection visible across all loaded models. Replace can reveal previously hidden targets. Refine retains only visible target geometry.
+    """Keep paths, a complete query result, or current selection visible across all loaded models. Replace can reveal previously hidden targets. Refine retains only visible target geometry.
 
     Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
     Set run_async=True for larger models and retrieve the result with navis_job_status.
@@ -2506,8 +2747,9 @@ def navis_section_around_items(
     expected_state_id: section.Name | None = None,
     idempotency_key: section.Name | None = None,
     expected_model_revision: section.Name | None = None,
+    result_ref: section.Name | None = None,
 ) -> section.MutationOutput:
-    """Fit a context box around the current selection, model path IDs or a saved set. Padding is measured in metres."""
+    """Fit a context box around the current selection, occurrence paths, a saved set, or a complete query result. Padding is in metres."""
     return section.call(STATE, "around_items", locals(), write=True)
 
 
@@ -2600,6 +2842,12 @@ def navis_section_query_items(
     exclude_hidden: bool = True,
     cursor: section.Name | None = None,
     limit: Annotated[int, Field(ge=1, le=200)] = 50,
+    scope: model_tools.Scope | None = None,
+    where: model_tools.Where | None = None,
+    granularity: model_tools.Granularity | None = None,
+    case_sensitive: bool | None = None,
+    expected_document_fingerprint: str = "",
+    expected_model_revision: section.Name | None = None,
 ) -> section.QueryOutput:
     """Find bounding-box candidates relative to the active section. Read the first page with navis_job_status, then use its cursor for subsequent pages."""
     return section.query(STATE, locals())
@@ -2841,6 +3089,7 @@ def navis_color_items(
     expected_document_fingerprint: str = "",
     idempotency_key: str = "",
     expected_model_revision: section.Name | None = None,
+    result_ref: section.Name | None = None,
 ) -> dict[str, Any]:
     """Aplica un color #RRGGBB a elementos del documento abierto, sin guardarlo.
 
@@ -2863,10 +3112,10 @@ def navis_color_items(
     if (not isinstance(color, str) or len(color) != 7 or color[0] != "#"
             or any(char not in "0123456789abcdefABCDEF" for char in color[1:])):
         raise ArgumentError([{"parameter": "color", "detail": "debe usar el formato #RRGGBB"}])
-    if sum((use_current_selection, bool(paths), bool(name))) != 1:
+    if sum((use_current_selection, bool(paths), bool(name), bool(result_ref))) != 1:
         raise ArgumentError([{
             "parameter": "target",
-            "detail": "indica exactamente uno de use_current_selection, path_ids o item_name",
+            "detail": "indica exactamente uno de use_current_selection, path_ids, item_name o result_ref",
         }])
 
     fingerprint = STATE.require_mutable(expected_document_fingerprint)
@@ -2874,6 +3123,7 @@ def navis_color_items(
         color.upper(), use_current_selection=use_current_selection, path_ids=paths,
         item_name=name, dry_run=dry_run, fingerprint=fingerprint, idempotency_key=key,
         **({"expected_model_revision": expected_model_revision} if expected_model_revision is not None else {}),
+        **({"result_ref": result_ref} if result_ref is not None else {}),
     )
 
 

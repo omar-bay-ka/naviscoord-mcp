@@ -89,6 +89,8 @@
     <Compile Include="JsonCorpusTests.cs" />
     <Compile Include="BoundaryTests.cs" />
     <Compile Include="SectionTests.cs" />
+    <Compile Include="SpatialTests.cs" />
+    <Compile Include="..\NavisCoord.Addin\SpatialGeometry.cs" Link="SpatialGeometry.cs" />
     <Compile Include="VisibilityTests.cs" />
     <Compile Include="InterrogationTests.cs" />
     <Compile Include="..\NavisCoord.Addin\InterrogationAnalysis.cs" Link="InterrogationAnalysis.cs" />

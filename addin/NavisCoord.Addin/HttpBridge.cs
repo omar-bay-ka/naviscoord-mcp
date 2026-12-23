@@ -534,7 +534,9 @@ namespace NavisCoord
             // used to go out as 200, and the Python client raises on status
             // codes — so a refusal arrived as a successful call.
             var answer = Decorate(outcome.Value, outcome.WaitedMs);
-            if (route == "model/search_items" || route == "selection/get" || route == "clash/export" || route == InterrogationService.Route)
+            if (route == "model/search_items" || route == "selection/get" || route == "clash/export" ||
+                route == InterrogationService.Route || route == SpatialService.Route ||
+                route == "sets/catalog" || route == "sets/get" || route == "sets/evaluate")
                 answer["target_id"] = _sessionId;
             TryRespond(context, HttpStatus.For(answer), answer);
             if (exitAfterResponse)
@@ -777,10 +779,16 @@ namespace NavisCoord
                 .Invoke(() => DocumentContext.Fingerprint(Autodesk.Navisworks.Api.Application.ActiveDocument),
                     TimeSpan.FromSeconds(20));
             var currentFingerprint = fingerprint.Ok ? fingerprint.Value : string.Empty;
-            if (interrogation && !fingerprint.Ok)
-                return Error("dispatcher_busy", "The inspection could not validate the active document before queuing.");
-            if (interrogation && Json.Str(payload, "target_id") != _sessionId)
-                return Error("target_mismatch", "The inspection job belongs to a different Navisworks session.");
+            var pinned = interrogation || string.Equals(route, SpatialService.Route, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, "sets/evaluate", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, "sets/create", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, "sets/update", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, "sets/organize", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, "sets/delete", StringComparison.OrdinalIgnoreCase);
+            if (pinned && !fingerprint.Ok)
+                return Error("dispatcher_busy", "The job could not validate the active document before queuing.");
+            if (pinned && Json.Str(payload, "target_id") != _sessionId)
+                return Error("target_mismatch", "The job belongs to a different Navisworks session.");
 
             var profile = ProfileStore.Active();
             var request = new JobRequest(

@@ -8,6 +8,7 @@ using Autodesk.Navisworks.Api.Clash;
 using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop.ComApi;
 using Autodesk.Navisworks.Api.Plugins;
+using Autodesk.Navisworks.Api.Timeliner;
 
 namespace NavisCoord
 {
@@ -22,10 +23,12 @@ namespace NavisCoord
 
         public override int Execute(params string[] args)
         {
-            if (args.Length < 1 || args.Length > 2 || args.Length == 2 && args[1] != "benchmark" && args[1] != "interrogation") return 2;
+            if (args.Length < 1 || args.Length > 2 || args.Length == 2 &&
+                args[1] != "benchmark" && args[1] != "interrogation" && args[1] != "spatial_sets") return 2;
             var folder = Path.GetFullPath(args[0]);
             var benchmark = args.Length == 2 && args[1] == "benchmark";
-            var interrogation = args.Length == 2 && args[1] == "interrogation";
+            var spatialSets = args.Length == 2 && args[1] == "spatial_sets";
+            var interrogation = args.Length == 2 && (args[1] == "interrogation" || spatialSets);
             var doc = Autodesk.Navisworks.Api.Application.ActiveDocument;
             if (!EqualsPath(doc.FileName, Path.Combine(folder, "visibility-a.stl"))) return 2;
             var pid = Process.GetCurrentProcess().Id;
@@ -91,12 +94,31 @@ namespace NavisCoord
                     doc.SavedViewpoints.AddCopy(new FolderItem { DisplayName = "Visibility Fixture Folder" });
                 }
 
+                if (spatialSets)
+                {
+                    var probeFile = Path.Combine(folder, "native-set-replacement.txt");
+                    try { VerifySetReplacement(doc, folder); File.WriteAllText(probeFile, "verified"); }
+                    catch (Exception error) { File.WriteAllText(probeFile, error.ToString()); }
+                    doc.OpenFile(Path.Combine(folder, "visibility-a.stl"));
+                    doc.AppendFile(Path.Combine(folder, "visibility-b.stl"));
+                    doc.AppendFile(Path.Combine(folder, "visibility-c.stl"));
+                    using var identity = new Transform3D();
+                    using var components = identity.Factor();
+                    components.Rotation = new Rotation3D(new UnitVector3D(0, 0, 1), Math.PI / 2);
+                    components.Scale = new Vector3D(2, 2, 2);
+                    components.Translation = new Vector3D(20 * UnitConversion.ScaleFactor(Units.Meters, doc.Units), 0, 0);
+                    using var transform = components.Combine();
+                    doc.Models.SetModelUnitsAndTransform(doc.Models[2], Units.Feet, transform, false);
+                    AddWitnessProperty(doc, 0);
+                }
                 _dispatcher = new UiDispatcher();
                 _bridge = new HttpBridge(_dispatcher, new Router(), 8881);
                 _bridge.Start();
                 var stop = Path.Combine(folder, "visibility-stop-" + pid);
                 var request = Path.Combine(folder, "verify-request.txt");
                 var verified = Path.Combine(folder, "verify-result.txt");
+                var witnessRequest = Path.Combine(folder, "spatial-witness-request.txt");
+                var witnessResult = Path.Combine(folder, "spatial-witness-result.txt");
                 _timer = new System.Windows.Forms.Timer { Interval = 200 };
                 _timer.Tick += (_, __) =>
                 {
@@ -115,6 +137,13 @@ namespace NavisCoord
                         catch (Exception error) { result = error.ToString(); }
                         File.WriteAllText(verified, result);
                     }
+                    if (spatialSets && File.Exists(witnessRequest) && !File.Exists(witnessResult))
+                    {
+                        var result = "updated";
+                        try { AddWitnessProperty(Autodesk.Navisworks.Api.Application.ActiveDocument, 1); }
+                        catch (Exception error) { result = error.ToString(); }
+                        File.WriteAllText(witnessResult, result);
+                    }
                 };
                 _timer.Start();
                 File.WriteAllText(bridgeMarker, pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -124,6 +153,85 @@ namespace NavisCoord
             {
                 File.WriteAllText(bridgeMarker, error.ToString());
                 return 1;
+            }
+        }
+
+        private static void AddWitnessProperty(Document doc, int modelIndex)
+        {
+            var item = doc.Models[modelIndex].RootItem.Descendants.First(node => node.HasGeometry);
+            AddFixtureProperties(item, "Fixture Witness", "FixtureWitness",
+                ("FixtureMatch", "Fixture Match", "yes"), ("FixtureSequence", "Fixture Sequence", modelIndex + 1));
+        }
+
+        private static void VerifySetReplacement(Document doc, string folder)
+        {
+            var sets = doc.SelectionSets;
+            var first = (SelectionSet)sets.RootItem.Children.Single(item => item.DisplayName == "Explicit A");
+            var second = (SelectionSet)sets.RootItem.Children.Single(item => item.DisplayName == "Dynamic C");
+            var firstId = first.Guid;
+            var secondId = second.Guid;
+            var clash = doc.GetClash().TestsData;
+            var timeline = doc.GetTimeliner();
+            using (var a = new SelectionSourceCollection())
+            using (var b = new SelectionSourceCollection())
+            using (var test = new ClashTest { DisplayName = "Replacement fixture" })
+            using (var task = new TimelinerTask { DisplayName = "Replacement fixture" })
+            {
+                a.Add(sets.CreateSelectionSource(first));
+                b.Add(sets.CreateSelectionSource(second));
+                test.SelectionA.Selection.CopyFrom(a);
+                test.SelectionB.Selection.CopyFrom(b);
+                clash.TestsAddCopy(test);
+                a.Add(b[0]);
+                task.Selection.CopyFrom(a);
+                timeline.TaskAddCopy(task);
+            }
+            var testId = clash.Tests.OfType<ClashTest>().Single(test => test.DisplayName == "Replacement fixture").Guid;
+            var newRoot = doc.Models[1].RootItem;
+            var newPath = NavisContext.PathId(doc, newRoot);
+            using var comment = new Comment("Preserve this comment", CommentStatus.New);
+            sets.AddComment(first, comment);
+            sets.AddComment(second, comment);
+            using (var firstDraft = (SelectionSet)first.CreateCopy())
+            using (var secondDraft = (SelectionSet)second.CreateCopy())
+            {
+                firstDraft.ExplicitModelItems.CopyFrom(new[] { newRoot });
+                using (var search = new Search(second.Search))
+                {
+                    search.Selection.CopyFrom(new[] { newRoot });
+                    secondDraft.CopyFrom(search);
+                }
+                firstDraft.Guid = firstId;
+                secondDraft.Guid = secondId;
+                secondDraft.DisplayName = second.DisplayName;
+                secondDraft.Comments.CopyFrom(second.Comments);
+                sets.ReplaceWithCopy(sets.RootItem, sets.RootItem.Children.IndexOf(first), firstDraft);
+                sets.ReplaceWithCopy(sets.RootItem, sets.RootItem.Children.IndexOf(second), secondDraft);
+            }
+            Verify();
+            var savePath = Path.Combine(folder, "native-set-replacement.nwf");
+            if (!doc.TrySaveFile(savePath)) throw new InvalidOperationException("Could not save the disposable replacement fixture.");
+            doc.OpenFile(savePath);
+            Verify();
+
+            void Verify()
+            {
+                var readA = doc.SelectionSets.ResolveGuid(firstId) as SelectionSet;
+                var readB = doc.SelectionSets.ResolveGuid(secondId) as SelectionSet;
+                if (readA == null || readB == null)
+                    throw new InvalidOperationException("ReplaceWithCopy changed a saved-set GUID.");
+                if (!readA.HasExplicitModelItems || readA.ExplicitModelItems.Select(item => NavisContext.PathId(doc, item)).Single() != newPath ||
+                    !readB.HasSearch || !readB.Search.Selection.ExplicitSelection.Select(item => NavisContext.PathId(doc, item)).SequenceEqual(new[] { newPath }) ||
+                    readA.Comments.All(c => c.Body != comment.Body) || readB.Comments.All(c => c.Body != comment.Body))
+                    throw new InvalidOperationException("Replacement content or comments did not round-trip.");
+                var reread = (ClashTest)doc.GetClash().TestsData.ResolveGuid(testId);
+                var timeTask = doc.GetTimeliner().Tasks.OfType<TimelinerTask>().Single(task => task.DisplayName == "Replacement fixture");
+                Guid[] Refs(SelectionSourceCollection sources) =>
+                    sources.Select(source => doc.SelectionSets.ResolveSelectionSource(source)?.Guid ?? Guid.Empty).ToArray();
+                if (!Refs(reread.SelectionA.Selection.SelectionSources).SequenceEqual(new[] { firstId }) ||
+                    !Refs(reread.SelectionB.Selection.SelectionSources).SequenceEqual(new[] { secondId }) ||
+                    !new System.Collections.Generic.HashSet<Guid>(Refs(timeTask.Selection.SelectionSources)).SetEquals(new[] { firstId, secondId }))
+                    throw new InvalidOperationException("A live Clash or TimeLiner reference was lost.");
             }
         }
 

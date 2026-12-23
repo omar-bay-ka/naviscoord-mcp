@@ -213,6 +213,14 @@ namespace NavisCoord
             Read(table, "census", ReadClass.NeedsUiThread);
             Read(table, "model/schema", ReadClass.NeedsUiThread);
             Read(table, "sets/list", ReadClass.NeedsUiThread);
+            Read(table, "sets/catalog", ReadClass.IncompatibleWithMutation);
+            Read(table, "sets/get", ReadClass.IncompatibleWithMutation);
+            Read(table, "sets/evaluate", ReadClass.IncompatibleWithMutation);
+            table["sets/evaluate"].SupportsJob = true;
+            table["sets/evaluate"].Cancellable = true;
+            Read(table, "model/spatial", ReadClass.IncompatibleWithMutation);
+            table["model/spatial"].SupportsJob = true;
+            table["model/spatial"].Cancellable = true;
             Read(table, "profile/info", ReadClass.SafeDuringMutation, requiresDocument: false);
 
             // The clash tree is what a run and a grouping job rebuild, and a
@@ -249,6 +257,8 @@ namespace NavisCoord
             // ---------------------------------------------------- mutations
             Mutation(table, "sets/build", VerificationSources.DocumentReread, job: true, dryRun: true);
             Mutation(table, "sets/build_search", VerificationSources.SavedItemReread, job: true, dryRun: true);
+            foreach (var route in new[] { "sets/create", "sets/update", "sets/organize", "sets/delete" })
+                Mutation(table, route, VerificationSources.SavedItemReread, job: true, dryRun: true);
             Mutation(table, "clash/matrix", VerificationSources.SelectionSourceReread, job: true, dryRun: true);
             Mutation(table, "clash/run", VerificationSources.ClashTestStatusReread, job: true);
             Mutation(table, "clash/group", VerificationSources.GroupMembershipReread, job: true, dryRun: true);

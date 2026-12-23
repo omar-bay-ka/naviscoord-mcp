@@ -60,6 +60,7 @@ namespace NavisCoord.Tests
             JsonCorpusTests.Run(Section, Eq, Check);
             BoundaryTests.Run(Section, Eq, Check);
             SectionTests.Run(Section, Eq, Check);
+            SpatialTests.Run(Section, Check);
             VisibilityTests.Run(Section, Eq, Check);
             InterrogationTests.Run(Section, Eq, Check);
             AppearanceTests.Run(Section, Eq, Check);

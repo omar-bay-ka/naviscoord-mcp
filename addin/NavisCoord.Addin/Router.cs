@@ -40,9 +40,11 @@ namespace NavisCoord
         public Router()
         {
             _modelQuery = new ModelQueryService();
-            _sections = new SectionService(_modelQuery.Revision);
-            _visibility = new VisibilityService(_modelQuery.Revision);
+            _sections = new SectionService(_modelQuery);
+            _visibility = new VisibilityService(_modelQuery);
             _selection = new SelectionService(_modelQuery);
+            var spatial = new SpatialService(_modelQuery);
+            var sets = new SavedSetService(_modelQuery);
             Interrogation = new InterrogationService(_modelQuery, _sections);
             _routes = new Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>>(
                 StringComparer.OrdinalIgnoreCase)
@@ -56,7 +58,21 @@ namespace NavisCoord
                 ["clash/image"] = ReportHandlers.ClashImage,
                 ["sets/build"] = WriteHandlers.BuildSearchSets,
                 ["sets/build_search"] = WriteHandlers.BuildCriteriaSets,
-                ["sets/list"] = WriteHandlers.ListSets,
+                ["sets/list"] = p =>
+                {
+                    var doc = RequireDocument();
+                    var revision = _modelQuery.Revision.Current(doc);
+                    var reply = WriteHandlers.ListSets(p);
+                    reply["sets_revision"] = revision + ":" + _modelQuery.Revision.Sets.ToString(CultureInfo.InvariantCulture);
+                    return reply;
+                },
+                ["sets/catalog"] = p => SavedSetService.CatalogPage(sets.Read("sets/catalog", p)),
+                ["sets/get"] = p => sets.Read("sets/get", p),
+                ["sets/evaluate"] = p => sets.Read("sets/evaluate", p),
+                ["sets/create"] = p => sets.Mutate("sets/create", p),
+                ["sets/update"] = p => sets.Mutate("sets/update", p),
+                ["sets/organize"] = p => sets.Mutate("sets/organize", p),
+                ["sets/delete"] = p => sets.Mutate("sets/delete", p),
                 ["clash/matrix"] = WriteHandlers.BuildClashMatrix,
                 ["clash/run"] = WriteHandlers.RunTests,
                 ["clash/group"] = WriteHandlers.ApplyGroups,
@@ -64,12 +80,13 @@ namespace NavisCoord
                 ["clash/apply_rules"] = WriteHandlers.ApplyIgnoreRules,
                 ["viewpoints/save"] = WriteHandlers.SaveViewpoints,
                 ["appearance/color"] = WriteHandlers.ColorElements,
-                ["appearance/color_items"] = p => WriteHandlers.ColorItems(p, _modelQuery.Revision),
+                ["appearance/color_items"] = p => WriteHandlers.ColorItems(p, _modelQuery),
                 ["appearance/reset"] = WriteHandlers.ResetAppearance,
                 ["selection/set"] = WriteHandlers.SelectItems,
                 ["selection/get"] = _selection.Read,
                 ["selection/change"] = p => _selection.Execute(p),
                 ["model/search_items"] = p => _modelQuery.Execute(p),
+                ["model/spatial"] = p => spatial.Execute(p),
                 ["model/interrogate"] = Interrogation.Execute,
                 // The four ribbon steps, as tools. Same service, same result.
                 ["workflow/audit_models"] = WorkflowHandlers.AuditModels,
@@ -108,6 +125,10 @@ namespace NavisCoord
                 _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
             _jobRoutes.Add("section/query_items", (p, j) => _sections.Execute("query_items", p, j));
             _jobRoutes.Add("model/search_items", (p, j) => _modelQuery.Execute(p, j));
+            _jobRoutes.Add(SpatialService.Route, spatial.Execute);
+            _jobRoutes.Add("sets/evaluate", (p, j) => sets.Read("sets/evaluate", p, j));
+            foreach (var route in new[] { "sets/create", "sets/update", "sets/organize", "sets/delete" })
+                _jobRoutes.Add(route, (p, j) => sets.Mutate(route, p, j));
             _jobRoutes.Add("selection/change", (p, j) => _selection.Execute(p, j));
             foreach (var operation in new[] { VisibilityService.Read }.Concat(RouteContracts.VisibilityMutations))
             {
@@ -190,6 +211,15 @@ namespace NavisCoord
                 ["version"] = 1, ["operations"] = InterrogationService.Operations,
                 ["capture_consistency"] = "bounded_ui_turn",
                 ["native_links"] = true
+            };
+            capabilities["spatial_queries"] = new Dictionary<string, object>
+            {
+                ["version"] = 1, ["approximation"] = "axis_aligned_bounds",
+                ["operations"] = new[] { "region", "nearby", "relation", "compare" }
+            };
+            capabilities["saved_sets"] = new Dictionary<string, object>
+            {
+                ["version"] = 1, ["identity_preserving_replace"] = SavedSetService.VerifiedReplacement
             };
             capabilities["visibility"] = new Dictionary<string, object>
             {

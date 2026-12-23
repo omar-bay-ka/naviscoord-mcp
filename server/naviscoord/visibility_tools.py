@@ -67,12 +67,18 @@ class CurrentSelectionSelector(Contract):
     kind: Literal["current_selection"]
 
 
+class ResultSelector(Contract):
+    kind: Literal["result"]
+    result_ref: Name
+
+
 class FilterSelector(Contract):
     kind: Literal["filter"]
     filter: Filter
 
 
 ItemSelector = Annotated[PathSelector | CurrentSelectionSelector, Field(discriminator="kind")]
+IsolateSelector = Annotated[PathSelector | CurrentSelectionSelector | ResultSelector, Field(discriminator="kind")]
 TargetSelector = Annotated[PathSelector | CurrentSelectionSelector | FilterSelector, Field(discriminator="kind")]
 
 
@@ -171,6 +177,8 @@ def call(state: Any, operation: str, values: dict[str, Any]) -> dict[str, Any]:
             "detail": "Apply using the plan_id and document_fingerprint returned by a dry run.",
         }
     state.bridge.require(route, since="the visibility-enabled add-in")
+    if body.get("targets", {}).get("kind") == "result":
+        state.bridge.require("model/spatial", since="the shared result-reference add-in")
     if "expected_model_revision" in body:
         state.bridge.require("model/interrogate", since="the revision-aware Model Interrogation add-in")
     if write:
