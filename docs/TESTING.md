@@ -40,6 +40,10 @@ For a large-model check, use an isolated add-in instance with copies of the inst
 
 On Navisworks Manage 2026, a federation of the Hospital Architectural, Hospital Structural, and Bathcity North samples contained 186,854 nodes. Capture took about 17 seconds, isolation preview and apply took 47 and 45 seconds, and restoration preview and apply took 26 and 49 seconds. Job status calls took at most 35 ms in that run. Isolation kept 20,158 geometry items visible by setting two root flags, and restoration returned to 86,015 visible geometry items.
 
+### Live visual interaction acceptance
+
+Start a fresh disposable visibility fixture from the instructions above. Append `visual` after the fixture directory in the plug-in arguments to include a reviewed viewpoint and a save/reopen check. Run `python scripts/visual_acceptance.py "$fixture"`. It pins the fixture bridge by PID and port, verifies camera fit, projection and orbit, restores working checkpoints, creates and activates a native camera viewpoint, exchanges a portable manifest, and applies and restores appearance. The fixture closes unless you pass `--keep-open`. Run independently against each applicable Navisworks SDK and record the exact host build. See the [visual interaction guide](VISUAL-INTERACTION.md) for tool and frame conventions.
+
 ### Live model search and selection acceptance
 
 Launch the disposable fixture above, then run the search and selection

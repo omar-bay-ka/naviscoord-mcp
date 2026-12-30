@@ -18,9 +18,15 @@ namespace NavisCoord
         private readonly VisibilityService _visibility;
         private readonly SelectionService _selection;
         private readonly ModelQueryService _modelQuery;
+        private readonly CameraService _camera;
+        private readonly VisualState _visualState;
         internal readonly InterrogationService Interrogation;
 
-        internal void InvalidateSectionState() => _sections.Invalidate();
+        internal void InvalidateSectionState()
+        {
+            _sections.Invalidate();
+            _camera.Invalidate();
+        }
         internal void InvalidateVisibilityState() => _visibility.Invalidate();
         internal void InvalidateModelRevision() => _modelQuery.Revision.Invalidate();
 
@@ -43,6 +49,11 @@ namespace NavisCoord
             _sections = new SectionService(_modelQuery);
             _visibility = new VisibilityService(_modelQuery);
             _selection = new SelectionService(_modelQuery);
+            var visualTargets = new VisualTargets(_modelQuery);
+            _camera = new CameraService(_modelQuery, visualTargets);
+            _visualState = new VisualState(_camera);
+            var visualViewpoints = new VisualViewpoints(_camera, _modelQuery);
+            var visualAppearance = new VisualAppearance(visualTargets, _modelQuery);
             var spatial = new SpatialService(_modelQuery);
             var sets = new SavedSetService(_modelQuery);
             Interrogation = new InterrogationService(_modelQuery, _sections);
@@ -123,6 +134,21 @@ namespace NavisCoord
             };
             foreach (var operation in SectionService.Reads.Concat(SectionService.Mutations))
                 _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
+            foreach (var operation in CameraService.Writes.Append(CameraService.Read))
+                _routes.Add("camera/" + operation, p => _camera.Execute(operation, p));
+            _jobRoutes.Add("camera/fit", (p, j) => _camera.Execute("fit", p, j));
+            foreach (var operation in VisualViewpoints.Reads.Concat(VisualViewpoints.Writes))
+                _routes.Add("viewpoint/" + operation, p => visualViewpoints.Execute(operation, p));
+            _routes.Add("appearance/get_state", p => visualAppearance.Execute("get_state", p));
+            _routes.Add("visual_state/capture", p => _visualState.Capture(p));
+            _routes.Add("visual_state/restore", p => _visualState.Restore(p));
+            _jobRoutes.Add("visual_state/capture", _visualState.Capture);
+            _jobRoutes.Add("visual_state/restore", _visualState.Restore);
+            foreach (var operation in VisualAppearance.Writes)
+            {
+                _routes.Add("appearance/" + operation, p => visualAppearance.Execute(operation, p));
+                _jobRoutes.Add("appearance/" + operation, (p, j) => visualAppearance.Execute(operation, p, j));
+            }
             _jobRoutes.Add("section/query_items", (p, j) => _sections.Execute("query_items", p, j));
             _jobRoutes.Add("model/search_items", (p, j) => _modelQuery.Execute(p, j));
             _jobRoutes.Add(SpatialService.Route, spatial.Execute);
@@ -159,7 +185,8 @@ namespace NavisCoord
 
         public Func<Dictionary<string, object>, JobManager.Job, Dictionary<string, object>> JobHandler(string route)
             => _jobRoutes.TryGetValue(route ?? string.Empty, out var handler)
-                ? (p, j) => AnalysisRevision.Validate(p) ?? handler(p, j) : (Func<Dictionary<string, object>, JobManager.Job, Dictionary<string, object>>)null;
+                ? (p, j) => AnalysisRevision.Validate(p) ?? _visualState.Observe(route, p, () => handler(p, j))
+                : (Func<Dictionary<string, object>, JobManager.Job, Dictionary<string, object>>)null;
 
         public Dictionary<string, object> Dispatch(string route, Dictionary<string, object> payload)
         {
@@ -177,7 +204,8 @@ namespace NavisCoord
                     ["available"] = _routes.Keys.OrderBy(k => k).ToList()
                 };
             }
-            return AnalysisRevision.Validate(payload ?? new Dictionary<string, object>()) ?? handler(payload ?? new Dictionary<string, object>());
+            var body = payload ?? new Dictionary<string, object>();
+            return AnalysisRevision.Validate(body) ?? _visualState.Observe(route, body, () => handler(body));
         }
 
         /// <summary>Everything the caller needs to negotiate before calling.</summary>
@@ -198,6 +226,17 @@ namespace NavisCoord
                 .ToList();
             capabilities["document"] = DocumentContext.Describe(doc, includePath: true);
             capabilities["sectioning"] = SectionService.Describe();
+            capabilities["visual_interaction"] = new Dictionary<string, object>
+            {
+                ["version"] = 1, ["active_3d_view"] = CameraService.HasView(doc),
+                ["camera_routes"] = CameraService.Writes.Append(CameraService.Read).ToArray(),
+                ["viewpoint_routes"] = VisualViewpoints.Reads.Concat(VisualViewpoints.Writes).ToArray(),
+                ["appearance_routes"] = VisualAppearance.Writes.Append("get_state").ToArray(),
+                ["working_state_components"] = (bool)SectionService.Describe()["core"] ?
+                    new[] { "camera", "selection", "clipping", "visibility" } : new[] { "camera", "selection", "visibility" },
+                ["full_viewpoint_activation"] = false, ["review_preserving_update"] = false,
+                ["section_intersection_framing"] = (bool)SectionService.Describe()["core"], ["native_walkthrough"] = false
+            };
             capabilities["model_search_selection"] = new Dictionary<string, object>
             {
                 ["version"] = 1,

@@ -280,6 +280,8 @@ namespace NavisCoord
         /// <summary>Saved viewpoints re-enumerated from the document.</summary>
         public const string SavedViewpointReread = "saved_viewpoint_reread";
         public const string ViewClippingReread = "view_clipping_reread";
+        public const string CameraReread = "camera_reread";
+        public const string WorkingViewReread = "working_view_reread";
         public const string VisibilityReread = "model_hidden_flags_reread";
         public const string ViewpointActivationReread = "saved_viewpoint_activation_reread";
 
@@ -309,7 +311,8 @@ namespace NavisCoord
         {
             DocumentReread, SavedItemReread, ClashTestStatusReread, ResultStatusReread,
             GroupMembershipReread, SelectionSourceReread, CurrentSelectionReread,
-            AppearanceOverrideReread, SavedViewpointReread, ViewClippingReread, VisibilityReread, ViewpointActivationReread,
+            AppearanceOverrideReread, SavedViewpointReread, ViewClippingReread, CameraReread, VisibilityReread, ViewpointActivationReread,
+            WorkingViewReread,
             FilesystemAndDocumentReread,
             DocumentClosedReread, ProcessExit, None, NotApplicable
         };

@@ -50,6 +50,9 @@ from . import __version__
 from . import section_tools as section
 from . import visibility_tools as visibility
 from . import model_tools as model_tools
+from . import visual_tools as visual
+from . import appearance_profiles
+from . import viewpoint_exchange
 from . import interrogation_tools as interrogation
 from . import spatial_tools as spatial
 from . import set_tools as saved_sets
@@ -2151,6 +2154,8 @@ def navis_search_items(
 ) -> dict[str, Any]:
     """Search using typed conditions in where or the existing visibility filter.
 
+    Property names default to exact internal names with a fallback to unique display labels in the selected sources.
+
     Read a job with navis_job_status and pass next_cursor to page. Search
     includes hidden items by default. Supply a threshold unit for measurements
     and a verified source_unit for native measurement properties. Pass result_ref
@@ -2579,7 +2584,7 @@ def visibility_isolate_by_filter(
     idempotency_key: visibility.Name | None = None,
     run_async: bool = False,
 ) -> visibility.MutationOutput:
-    """Preview or isolate items with OR groups of AND criteria. Bind properties using navis_discover's property_catalog. Preview reports resolved bindings and match counts by model.
+    """Preview or isolate items with OR groups of AND criteria. Use internal names or unique display labels from navis_discover's property_catalog. Preview reports resolved internal bindings and match counts by model.
 
     Apply with dry_run=False and the plan_id and document_fingerprint returned by the preview.
     Set run_async=True for larger models and retrieve the result with navis_job_status.
@@ -2642,6 +2647,241 @@ def visibility_save_viewpoint(
     Set run_async=True for larger models and retrieve the result with navis_job_status.
     """
     return visibility.call(STATE, "save_viewpoint", locals())
+
+
+@mcp.tool(annotations=_read_only("Read the active camera"))
+@_guard
+def navis_camera_get_state(capture: bool = False) -> visual.CameraStateOutput:
+    """Read the active 3D camera in federation-world metres. Optionally keep a restore snapshot for this view."""
+    return visual.call(STATE, "camera/get_state", locals())
+
+
+@mcp.tool(annotations=_additive("Set camera pose"))
+@_guard
+def navis_camera_set_pose(
+    position: visual.Point | None = None,
+    orientation: visual.Orientation | None = None,
+    projection: visual.Projection | None = None,
+    vertical_fov_deg: visual.Positive | None = None,
+    ortho_height_m: visual.Positive | None = None,
+    focal_point: visual.Point | None = None,
+    preserve_framing: bool = True,
+    display: visual.Display | None = None,
+    expected_camera_state_id: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visual.CameraOutput:
+    """Place or orient a 3D camera. Position, look-at target and projection can be set independently. Presets use federation axes."""
+    return visual.call(STATE, "camera/set_pose", locals(), write=True)
+
+
+@mcp.tool(annotations=_additive("Fit the camera to a target"))
+@_guard
+def navis_camera_fit(
+    target: visual.Target,
+    orientation: visual.Orientation | None = None,
+    margin: visual.Margin = 0.10,
+    include_hidden: bool | None = None,
+    bounds_mode: Literal["unclipped", "section_intersection"] = "unclipped",
+    expected_camera_state_id: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+    run_async: bool = False,
+) -> visual.CameraOutput:
+    """Frame live bounds with a per-edge margin. Use selection, a saved set, a complete result, a clash or world bounds."""
+    return visual.call(STATE, "camera/fit", locals(), write=True)
+
+
+@mcp.tool(annotations=_additive("Translate, pan or zoom the camera"))
+@_guard
+def navis_camera_move(
+    motion: visual.Motion, expected_camera_state_id: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visual.CameraOutput:
+    """Move in federation or camera axes, pan parallel to the image plane, or magnify by a positive zoom factor."""
+    return visual.call(STATE, "camera/move", locals(), write=True)
+
+
+@mcp.tool(annotations=_additive("Orbit around a camera pivot"))
+@_guard
+def navis_camera_orbit(
+    pivot: visual.Target | Literal["focal_point"],
+    azimuth_deg: visual.FiniteFloat = 0,
+    elevation_deg: visual.FiniteFloat = 0,
+    mode: Literal["world_up", "free"] = "world_up",
+    world_up: visual.Vec3 | None = None,
+    expected_camera_state_id: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visual.CameraOutput:
+    """Rotate around live target bounds or the current focal point at a fixed distance. Angles are in degrees."""
+    return visual.call(STATE, "camera/orbit", locals(), write=True)
+
+
+@mcp.tool(annotations=_additive("Restore a camera state"))
+@_guard
+def navis_camera_restore(
+    previous: bool = False, snapshot_id: visual.Name | None = None,
+    expected_camera_state_id: visual.Name | None = None, expected_document_fingerprint: str = "",
+) -> visual.CameraOutput:
+    """Restore the previous MCP camera or a captured snapshot in the current active view."""
+    return visual.call(STATE, "camera/restore", locals(), write=True)
+
+
+@mcp.tool(annotations=_read_only("List native saved viewpoints"))
+@_guard
+def navis_viewpoint_list(
+    folder: visual.ViewpointRef | None = None, recursive: bool = False,
+    name_contains: visual.Name | None = None, types: list[visual.ViewpointType] | None = None,
+    limit: visual.PageLimit = 50, cursor: visual.Name | None = None,
+) -> visual.ViewpointListOutput:
+    """List native saved items under a folder, including item types, references and the current saved association."""
+    return visual.call(STATE, "viewpoint/list", locals())
+
+
+@mcp.tool(annotations=_read_only("Read a saved viewpoint"))
+@_guard
+def navis_viewpoint_get(ref: visual.ViewpointRef, include_comments: bool = False) -> visual.ViewpointGetOutput:
+    """Read the saved viewpoint camera, metadata and native visibility and appearance flags. Resolve by GUID or qualified reference."""
+    return visual.call(STATE, "viewpoint/get", locals())
+
+
+@mcp.tool(annotations=_additive("Create native camera viewpoints", idempotent=True))
+@_guard
+def navis_viewpoint_create(
+    specs: Annotated[list[visual.ViewpointSpec], Field(min_length=1, max_length=32)] | None = None,
+    dry_run: bool = True, plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visibility.MutationOutput:
+    """Preview camera viewpoint creation from the current camera, a detached pose, a fit target or a native clash camera. Apply the preview by plan ID."""
+    return visual.call(STATE, "viewpoint/create", locals(), write=True, planned=True)
+
+
+@mcp.tool(annotations=_additive("Apply a saved viewpoint camera"))
+@_guard
+def navis_viewpoint_activate(
+    ref: visual.ViewpointRef, mode: Literal["camera"] = "camera", preserve_working: bool = True,
+    expected_document_fingerprint: str = "",
+) -> visual.CameraOutput:
+    """Apply the saved camera fields to the live view. Optionally capture the working camera for restoration."""
+    return visual.call(STATE, "viewpoint/activate", locals(), write=True)
+
+
+@mcp.tool(annotations=_destructive("Organize native saved viewpoints", idempotent=True))
+@_guard
+def navis_viewpoint_organize(
+    operations: Annotated[list[visual.ViewpointOrganization], Field(min_length=1, max_length=1)] | None = None,
+    dry_run: bool = True, plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visibility.MutationOutput:
+    """Preview one native folder creation, rename, move, reorder or delete. Recursive deletion requires explicit scope in the preview."""
+    return visual.call(STATE, "viewpoint/organize", locals(), write=True, planned=True)
+
+
+@mcp.tool(annotations=_destructive("Transfer portable saved viewpoints"))
+@_guard
+def navis_viewpoint_transfer(
+    request: visual.ViewpointTransfer | None = None, dry_run: bool = True, plan_id: visual.Name | None = None,
+    idempotency_key: visual.Name | None = None, expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Export a camera and metadata manifest or preview importing its cameras into an aligned federation. Apply an import with the returned plan ID."""
+    if isinstance(request, visual.ExportViewpoints):
+        return viewpoint_exchange.export(STATE, request)
+    values = {"dry_run": dry_run, "plan_id": plan_id, "idempotency_key": idempotency_key,
+              "expected_document_fingerprint": expected_document_fingerprint}
+    if dry_run:
+        if not isinstance(request, visual.ImportViewpoints):
+            return {"error": "invalid_arguments", "detail": "Select a NavisCoord viewpoint manifest to preview."}
+        specs, skipped = viewpoint_exchange.import_specs(request)
+        result = visual.call(STATE, "viewpoint/create", {**values, "specs": specs}, write=True, planned=True)
+        result["imported_attributes"] = ["camera", "viewpoint_parent_folders"]
+        result["non_camera_entries"] = skipped
+        return result
+    if request is not None:
+        return {"error": "invalid_arguments", "detail": "Apply the approved import using only its plan ID and document guard."}
+    return visual.call(STATE, "viewpoint/create", values, write=True, planned=True)
+
+
+@mcp.tool(annotations=_read_only("Inspect live geometry appearance"))
+@_guard
+def navis_appearance_get_state(
+    target: visual.ItemTarget, limit: visual.PageLimit = 50, cursor: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Read original, permanent and active geometry materials. Transparency is the fourth component, from zero to one."""
+    return visual.call(STATE, "appearance/get_state", locals())
+
+
+@mcp.tool(annotations=_destructive("Apply scoped appearance rules", idempotent=True))
+@_guard
+def navis_appearance_apply(
+    rules: Annotated[list[visual.AppearanceRule], Field(min_length=1, max_length=64)] | None = None,
+    profile_id: appearance_profiles.ProfileId | None = None,
+    dry_run: bool = True, plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "", run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Preview permanent appearance rules or reevaluate a saved profile. Higher priority wins per channel and later rules win ties."""
+    values = dict(locals())
+    del values["profile_id"]
+    if profile_id is not None:
+        if rules is not None or not dry_run:
+            return {"error": "invalid_arguments", "detail": "Use a profile ID by itself for preview. Apply only the returned plan."}
+        profile = appearance_profiles.STORE.read(profile_id)
+        values["rules"] = profile.rules
+    result = visual.call(STATE, "appearance/apply", values, write=True, planned=True)
+    if profile_id is not None:
+        result["appearance_profile_id"] = profile.profile_id
+        result["appearance_profile_revision"] = profile.revision
+    return result
+
+
+@mcp.tool(annotations=_destructive("Reset or restore scoped appearance", idempotent=True))
+@_guard
+def navis_appearance_reset(
+    request: visual.ResetRequest | None = None, confirm_global: bool | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "", run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Preview clearing selected permanent materials or restoring an appearance operation. Confirm a federation-wide reset in both calls."""
+    return visual.call(STATE, "appearance/reset_scoped", locals(), write=True, planned=True)
+
+
+@mcp.tool(annotations=_read_only("List local appearance profiles"))
+@_guard
+def navis_appearance_profile_list(
+    profile_id: appearance_profiles.ProfileId | None = None, offset: Annotated[int, Field(ge=0)] = 0,
+    limit: visual.PageLimit = 50,
+) -> dict[str, Any]:
+    """List stored rule profiles or inspect a profile's current rules and revision."""
+    return appearance_profiles.STORE.catalog(profile_id, offset, limit)
+
+
+@mcp.tool(annotations=_destructive("Manage local appearance profiles"))
+@_guard
+def navis_appearance_profile_manage(
+    request: appearance_profiles.Request | None = None, dry_run: bool = True, plan_id: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Preview create, update, duplicate, delete, import or export of an independent appearance rule profile. Apply with the plan ID."""
+    return appearance_profiles.STORE.manage(request, dry_run, plan_id)
+
+
+@mcp.tool(annotations=_read_only("Capture a working visual state"))
+@_guard
+def navis_visual_capture(
+    components: list[Literal["camera", "clipping", "selection", "active_viewpoint", "visibility", "appearance"]] | None = None,
+    run_async: bool = False,
+) -> visual.CheckpointOutput:
+    """Capture working camera, selection and supported clipping for an inspection. The result lists the restorable components."""
+    return visual.call(STATE, "visual_state/capture", locals())
+
+
+@mcp.tool(annotations=_destructive("Restore a working visual state", idempotent=True))
+@_guard
+def navis_visual_restore(
+    snapshot_id: visual.Name | None = None,
+    components: list[Literal["camera", "clipping", "selection", "visibility"]] | None = None,
+    dry_run: bool = True, plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+    run_async: bool = False,
+) -> visibility.MutationOutput:
+    """Preview restoration of a working view checkpoint. Apply by plan ID. Conflicting manual changes require a new inspection."""
+    return visual.call(STATE, "visual_state/restore", locals(), write=True, planned=True)
 
 
 @mcp.tool(annotations=_read_only("Get state"))
@@ -3206,16 +3446,9 @@ def navis_color_by_priority(limit: int = 50, expected_document_fingerprint: str 
 @mcp.tool(annotations=_destructive("Quitar los colores aplicados"))
 @_guard
 def navis_reset_appearance(expected_document_fingerprint: str = "") -> dict[str, Any]:
-    """Quita todos los colores aplicados sobre el modelo.
-
-    Sin argumentos borra TODO override de apariencia del documento, incluidos
-    los que puso una persona a mano. Es la mutación más fácil de disparar por
-    error y la única sin dry_run, así que la huella se comprueba igual.
-    """
-    fingerprint = STATE.require_mutable(expected_document_fingerprint)
-    payload = STATE.bridge.reset_appearance()
-    payload.setdefault("document_fingerprint_before", fingerprint)
-    return payload
+    """The legacy empty reset is disabled. Select a scope with navis_appearance_reset."""
+    return {"error": "missing_argument", "status": "failed",
+            "detail": "Use navis_appearance_reset to preview a scoped appearance reset."}
 
 
 # --------------------------------------------------------- flujo operativo

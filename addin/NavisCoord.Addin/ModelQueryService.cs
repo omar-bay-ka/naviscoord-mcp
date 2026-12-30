@@ -71,7 +71,7 @@ namespace NavisCoord
             VisibilityModel model, ModelQueryScope scope, ModelQueryMatcher matcher, string granularity,
             Action checkpoint, HashSet<int> legacy = null)
         {
-            matcher.BindDisplayNames(scope, checkpoint);
+            matcher.BindPropertyNames(scope, checkpoint);
             var native = matcher.NativeCandidates(scope, checkpoint);
             for (var index = 0; index < scope.Included.Length; index++)
             {

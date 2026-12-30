@@ -83,22 +83,38 @@ namespace NavisCoord
         private static Dictionary<string, object> ApplyProperty(VisibilityModel model, HashSet<int> sources,
             bool[] matches, SectionArguments clause, Action checkpoint)
         {
-            clause.Keys("field", "category_name", "property_name", "op", "value", "value_type", "scope");
+            clause.Keys("field", "category_name", "property_name", "name_mode", "op", "value", "value_type", "scope");
             var field = clause.Choice("field", "", "discipline", "category", "system", "level", "property");
             if (!clause.Has("category_name") || !clause.Has("property_name"))
                 throw new SectionException("visibility_property_unbound",
                     $"Bind '{field}' explicitly to a property from navis_discover's property_catalog.");
             var category = clause.Text("category_name");
             var name = clause.Text("property_name");
+            var nameMode = clause.Choice("name_mode", "auto", "auto", "internal", "display");
             var operation = clause.Choice("op", "", "exists", "equals", "contains");
             var inherited = clause.Choice("scope", "item", "item", "item_or_ancestor") == "item_or_ancestor";
             if (clause.Has("value") == (operation == "exists") || clause.Has("value_type") && operation != "equals")
                 throw SectionArguments.Invalid("property criterion", "a value for equals/contains and a value_type only for equals");
             var type = operation == "equals" ? EqualityType(clause) : null;
 
+            var present = new HashSet<int>();
+            if (nameMode != "display")
+            {
+                using (var condition = SearchCondition.HasPropertyByName(category, name))
+                    present = Find(model, sources, condition, checkpoint);
+            }
+            if (present.Count == 0 && sources.Count > 0 && nameMode != "internal" &&
+                ModelNativeSearch.ResolveDisplayBinding(model, sources.ToArray(), category, name, checkpoint,
+                    out var resolvedCategory, out var resolvedName))
+            {
+                category = resolvedCategory;
+                name = resolvedName;
+                using (var condition = SearchCondition.HasPropertyByName(category, name))
+                    present = Find(model, sources, condition, checkpoint);
+            }
+
             using (var existence = SearchCondition.HasPropertyByName(category, name))
             {
-                var present = Find(model, sources, existence, checkpoint);
                 if (sources.Count > 0 && present.Count == 0)
                     throw new SectionException("visibility_property_missing",
                         $"Property '{category}/{name}' was not found in the selected sources.",

@@ -81,6 +81,8 @@
     <Compile Include="..\NavisCoord.Addin\WorkflowText.cs" Link="WorkflowText.cs" />
     <Compile Include="DispatcherTests.cs" />
     <Compile Include="FramingTests.cs" />
+    <Compile Include="CameraGeometryTests.cs" />
+    <Compile Include="..\NavisCoord.Addin\CameraGeometry.cs" Link="CameraGeometry.cs" />
     <Compile Include="PlanningTests.cs" />
     <Compile Include="ConfigureTests.cs" />
     <Compile Include="RunVerificationTests.cs" />

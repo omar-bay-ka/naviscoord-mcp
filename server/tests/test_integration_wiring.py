@@ -387,7 +387,9 @@ class TestToolWiring:
             "AuditModels no pasa por Mutate en C#; si eso cambió, cambia también el guardia"
         )
         reached = set().union(*tool_routes().values())
-        assert writes <= reached | {"sets/build_search"}, (
+        # The guarded scope-based replacement uses appearance/reset_scoped.
+        # The original bridge contract remains available to older pinned clients.
+        assert writes <= reached | {"sets/build_search", "appearance/reset"}, (
             f"rutas de escritura que ninguna tool alcanza: {sorted(writes - reached)}"
         )
 

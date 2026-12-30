@@ -236,6 +236,22 @@ namespace NavisCoord
             Read(table, "analysis/revision", ReadClass.IncompatibleWithMutation);
             Read(table, "clash/image", ReadClass.IncompatibleWithMutation);
             Read(table, "section/get_state", ReadClass.IncompatibleWithMutation);
+            Read(table, "camera/get_state", ReadClass.IncompatibleWithMutation);
+            foreach (var operation in new[] { "set_pose", "fit", "move", "orbit", "restore" })
+                Mutation(table, "camera/" + operation, VerificationSources.CameraReread,
+                    persistent: false, job: operation == "fit", idempotency: false);
+            Read(table, "viewpoint/list", ReadClass.IncompatibleWithMutation);
+            Read(table, "viewpoint/get", ReadClass.IncompatibleWithMutation);
+            Read(table, "viewpoint/manifest", ReadClass.IncompatibleWithMutation);
+            Mutation(table, "viewpoint/activate", VerificationSources.CameraReread, persistent: false, idempotency: false);
+            Mutation(table, "viewpoint/create", VerificationSources.SavedViewpointReread, dryRun: true);
+            Mutation(table, "viewpoint/organize", VerificationSources.SavedViewpointReread, dryRun: true);
+            Read(table, "appearance/get_state", ReadClass.IncompatibleWithMutation);
+            Mutation(table, "appearance/apply", VerificationSources.AppearanceOverrideReread, job: true, dryRun: true);
+            Mutation(table, "appearance/reset_scoped", VerificationSources.AppearanceOverrideReread, job: true, dryRun: true);
+            Read(table, "visual_state/capture", ReadClass.IncompatibleWithMutation);
+            table["visual_state/capture"].SupportsJob = true;
+            Mutation(table, "visual_state/restore", VerificationSources.WorkingViewReread, persistent: false, job: true, dryRun: true);
             Read(table, "section/list_references", ReadClass.IncompatibleWithMutation);
             Read(table, "section/query_items", ReadClass.IncompatibleWithMutation);
             table["section/query_items"].SupportsJob = true;

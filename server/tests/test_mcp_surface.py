@@ -25,6 +25,25 @@ from naviscoord import __version__
 # tool" — which is not a defect — and misses "somebody removed one", which is
 # a breaking change for every saved prompt that calls it.
 EXPECTED_TOOLS = {
+    "navis_camera_get_state",
+    "navis_camera_set_pose",
+    "navis_camera_fit",
+    "navis_camera_move",
+    "navis_camera_orbit",
+    "navis_camera_restore",
+    "navis_viewpoint_list",
+    "navis_viewpoint_get",
+    "navis_viewpoint_create",
+    "navis_viewpoint_activate",
+    "navis_viewpoint_organize",
+    "navis_viewpoint_transfer",
+    "navis_appearance_get_state",
+    "navis_appearance_apply",
+    "navis_appearance_reset",
+    "navis_appearance_profile_list",
+    "navis_appearance_profile_manage",
+    "navis_visual_capture",
+    "navis_visual_restore",
     # session and targeting
     "navis_health",
     "navis_get_selection",

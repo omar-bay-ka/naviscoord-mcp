@@ -59,6 +59,13 @@ namespace NavisCoord
             ["viewpoints"] = Compatible.Value
         };
 
+        internal static SectionPlane[] ReadBoundaries(View view, double scale)
+        {
+            if (!Compatible.Value)
+                throw new SectionException("section_host_unverified", "Section framing needs a verified clipping codec.");
+            return new SectionClipCodec(scale, FromEuler, ToEuler).Decode(view.GetClippingPlanes()).Boundaries;
+        }
+
         public void Invalidate() => Interlocked.Increment(ref _generation);
 
         private void ResetState()

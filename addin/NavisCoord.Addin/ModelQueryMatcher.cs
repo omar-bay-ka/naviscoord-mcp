@@ -93,15 +93,18 @@ namespace NavisCoord
         public object[] Project(int index) => _projection.Select(binding =>
             ModelProperties.Read(_model.Document, _model.Items[index], binding)?.Describe()).ToArray();
 
-        public void BindDisplayNames(ModelQueryScope scope, Action checkpoint)
+        public void BindPropertyNames(ModelQueryScope scope, Action checkpoint)
         {
             var sources = ScopeSources(scope);
             if (sources.Length == 0) return;
             var required = (_groups ?? Array.Empty<ModelPredicate[]>()).SelectMany(group => group).Select(clause => clause.Binding)
                 .Concat(_projection);
             if (_identifierBinding != null) required = required.Concat(new[] { _identifierBinding });
-            foreach (var binding in required.Where(binding => binding.Display))
-                ModelNativeSearch.Bind(_model, sources, binding, checkpoint);
+            foreach (var binding in required)
+            {
+                if (binding.Auto) ModelNativeSearch.BindWithFallback(_model, sources, binding, checkpoint);
+                else if (binding.Display) ModelNativeSearch.Bind(_model, sources, binding, checkpoint);
+            }
         }
 
         public void Validate()

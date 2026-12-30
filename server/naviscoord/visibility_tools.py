@@ -34,6 +34,9 @@ class PropertyCriterion(Contract):
     field: Literal["discipline", "category", "system", "level", "property"]
     category_name: Name
     property_name: Name
+    name_mode: Literal["auto", "internal", "display"] | None = Field(
+        default=None, description="Defaults to an exact internal name match, then a unique display label match in the selected sources."
+    )
     op: Literal["equals", "contains", "exists"]
     value: str | StrictBool | StrictInt | FiniteFloat | None = None
     value_type: PropertyType | None = None

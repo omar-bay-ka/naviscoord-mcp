@@ -107,7 +107,7 @@ If NavisCoord helps your team, share a reproducible coordination example and sta
 
 MIT · Built by [HorizunGroup](https://github.com/HorizunGroup) · Independent of Autodesk, OpenAI and Anthropic.
 
-## Build and run your own changes
+## Build and run your own changes ⭐
 
 Use these steps from the repository root in PowerShell to build a local version from source. You do not need a published NavisCoord release. You need Windows, Navisworks Manage 2024, 2025 or 2026, .NET SDK 8 or newer, 64-bit Python 3.14, and supergateway. Installing build dependencies may require internet access.
 

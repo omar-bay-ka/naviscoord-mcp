@@ -37,7 +37,7 @@ namespace NavisCoord
         public ModelPredicate(SectionArguments args, bool caseSensitive)
         {
             args.Keys("binding", "op", "value", "values", "unit");
-            Binding = new ModelProperties.Binding(args.Object("binding"));
+            Binding = new ModelProperties.Binding(args.Object("binding"), autoDefault: true);
             _operator = args.Choice("op", "", Operators);
             _unit = args.Has("unit") ? args.Text("unit") : null;
             _comparison = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;

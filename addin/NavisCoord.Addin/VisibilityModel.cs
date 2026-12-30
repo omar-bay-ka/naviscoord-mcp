@@ -109,8 +109,8 @@ namespace NavisCoord
 
         public void WriteFlags(bool[] before, bool[] after, bool required = false)
         {
-            var set = new ModelItemCollection();
-            var clear = new ModelItemCollection();
+            using var set = new ModelItemCollection();
+            using var clear = new ModelItemCollection();
             for (var i = 0; i < before.Length; i++)
             {
                 if (before[i] == after[i]) continue;

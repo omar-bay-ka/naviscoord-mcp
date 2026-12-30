@@ -238,6 +238,21 @@ namespace NavisCoord
             return boundaries.Length > 0 ? "crossing" : null;
         }
 
+        internal static SectionBounds IntersectionBounds(SectionBounds bounds, IReadOnlyList<SectionPlane> planes)
+        {
+            if (planes.Count == 0) return bounds;
+            var center = bounds.Center;
+            var half = ((bounds.Max - bounds.Min) * 0.5).Json();
+            var constraints = Enumerable.Range(0, 6).Select(i =>
+                new Constraint(SectionVector.Axis(i / 2) * (i % 2 == 0 ? 1 : -1), -half[i / 2]))
+                .Concat(planes.Select(plane => new Constraint(plane.Inward, plane.Inward.Dot(plane.Point - center))))
+                .ToArray();
+            var vertices = Vertices(constraints, Tolerance(Math.Max(bounds.Min.MaxAbs, bounds.Max.MaxAbs))).ToArray();
+            if (vertices.Length == 0) throw new SectionException("no_geometry", "The target bounds do not intersect the active section.");
+            return new SectionBounds(center + new SectionVector(vertices.Min(v => v.X), vertices.Min(v => v.Y), vertices.Min(v => v.Z)),
+                center + new SectionVector(vertices.Max(v => v.X), vertices.Max(v => v.Y), vertices.Max(v => v.Z)));
+        }
+
         private static IEnumerable<SectionVector> Vertices(Constraint[] constraints, double tolerance)
         {
             for (var i = 0; i < constraints.Length - 2; i++)

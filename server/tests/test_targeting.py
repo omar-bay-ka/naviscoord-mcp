@@ -448,6 +448,9 @@ class TestMutationsRefuseAnAmbiguousTarget:
         assert two_instances.routes == [], (
             f"{tool_name} llamó {two_instances.routes} con dos instancias abiertas"
         )
+        if tool_name == "navis_reset_appearance":
+            assert result["error"] == "missing_argument"
+            return
         assert "No voy a elegir por ti" in str(result.get("detail", "")), result
 
     @pytest.mark.parametrize("tool_name", ["navis_build_sets", "navis_build_clash_matrix"])

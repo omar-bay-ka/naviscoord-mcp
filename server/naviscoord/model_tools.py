@@ -46,8 +46,14 @@ Binding = PropertyBinding | DisplayName
 Projection = Annotated[list[Binding], Field(min_length=1, max_length=8)]
 
 
+class SearchPropertyBinding(PropertyBinding):
+    name_mode: Literal["auto", "internal", "display"] | None = Field(
+        default=None, description="Defaults to an exact internal name match, then a unique display label match in the selected sources."
+    )
+
+
 class Condition(Contract):
-    binding: Binding
+    binding: SearchPropertyBinding | DisplayName
     op: Literal[
         "equals", "not_equals", "contains", "not_contains", "starts_with", "ends_with", "wildcard",
         "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between", "in", "not_in",

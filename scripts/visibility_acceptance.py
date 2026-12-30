@@ -82,6 +82,16 @@ def run(folder: Path) -> None:
     air = criterion(catalog, "Fixture Service", "system", "Supply air")
     b = expect(mcp.visibility_isolate_by_filter(filter_of([structural])), "planned")["sample_path_ids"][0]
     a = expect(mcp.visibility_isolate_by_filter(filter_of([water])), "planned")["sample_path_ids"][0]
+    service = next(entry for entry in catalog if entry["property_display_name"] == "Fixture Service")
+    display_water = {**water, "category_name": service["category_display_name"],
+                     "property_name": service["property_display_name"]}
+    preview = expect(mcp.visibility_isolate_by_filter(filter_of([display_water])), "planned")
+    assert preview["sample_path_ids"] == [a]
+    query = expect(mcp.navis_search_items(where={"any_of": [{"all_of": [{
+        "binding": {"category_name": display_water["category_name"], "property_name": display_water["property_name"]},
+        "op": "equals", "value": "Chilled water",
+    }]}]}, run_async=False), "completed")
+    assert query["total_count"] == 1 and query["items"][0]["path_id"] == a
     c = expect(mcp.visibility_isolate_by_filter(filter_of([air])), "planned")["sample_path_ids"][0]
     selection = mcp.STATE.bridge.select([a], expected_document_fingerprint=state["document_fingerprint"])
     assert expect(selection, "completed")["verified_in_document"] == 1

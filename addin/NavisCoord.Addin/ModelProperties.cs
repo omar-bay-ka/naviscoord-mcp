@@ -11,10 +11,10 @@ namespace NavisCoord
         internal sealed class Binding
         {
             public string Category, Property, SourceUnit;
-            public bool Display, Inherit, Name;
+            public bool Display, Inherit, Name, Auto;
             public readonly HashSet<(string, string)> Observed = new HashSet<(string, string)>();
 
-            public Binding(SectionArguments args)
+            public Binding(SectionArguments args, bool autoDefault = false)
             {
                 args.Keys("category_name", "property_name", "name_mode", "scope", "field", "source_unit");
                 Name = args.Choice("field", "property", "property", "display_name") == "display_name";
@@ -26,8 +26,19 @@ namespace NavisCoord
                 Category = args.Text("category_name");
                 Property = args.Text("property_name");
                 SourceUnit = args.Has("source_unit") ? args.Text("source_unit") : null;
-                Display = args.Choice("name_mode", "internal", "internal", "display") == "display";
+                var mode = autoDefault
+                    ? args.Choice("name_mode", "auto", "internal", "display", "auto")
+                    : args.Choice("name_mode", "internal", "internal", "display");
+                Display = mode == "display";
+                Auto = mode == "auto";
                 Inherit = args.Choice("scope", "item", "item", "item_or_ancestor") == "item_or_ancestor";
+            }
+
+            internal Binding(string category, string property, bool display)
+            {
+                Category = category;
+                Property = property;
+                Display = display;
             }
 
             public void Validate()

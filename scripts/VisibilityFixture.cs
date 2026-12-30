@@ -24,10 +24,11 @@ namespace NavisCoord
         public override int Execute(params string[] args)
         {
             if (args.Length < 1 || args.Length > 2 || args.Length == 2 &&
-                args[1] != "benchmark" && args[1] != "interrogation" && args[1] != "spatial_sets") return 2;
+                args[1] != "benchmark" && args[1] != "interrogation" && args[1] != "spatial_sets" && args[1] != "visual") return 2;
             var folder = Path.GetFullPath(args[0]);
             var benchmark = args.Length == 2 && args[1] == "benchmark";
             var spatialSets = args.Length == 2 && args[1] == "spatial_sets";
+            var visual = args.Length == 2 && args[1] == "visual";
             var interrogation = args.Length == 2 && (args[1] == "interrogation" || spatialSets);
             var doc = Autodesk.Navisworks.Api.Application.ActiveDocument;
             if (!EqualsPath(doc.FileName, Path.Combine(folder, "visibility-a.stl"))) return 2;
@@ -92,6 +93,16 @@ namespace NavisCoord
                         doc.SelectionSets.AddCopy(new SelectionSet(search) { DisplayName = "Dynamic C" });
                     }
                     doc.SavedViewpoints.AddCopy(new FolderItem { DisplayName = "Visibility Fixture Folder" });
+                    if (visual)
+                    {
+                        using var camera = doc.ActiveView.CreateViewpointCopy();
+                        using var review = new SavedViewpoint(camera) { DisplayName = "Reviewed Fixture View" };
+                        doc.SavedViewpoints.AddCopy(review);
+                        var live = doc.SavedViewpoints.RootItem.Children.OfType<SavedViewpoint>()
+                            .Single(item => item.DisplayName == review.DisplayName);
+                        using var comment = new Comment("Preserve this visual review comment.", CommentStatus.New);
+                        doc.SavedViewpoints.AddComment(live, comment);
+                    }
                 }
 
                 if (spatialSets)
@@ -119,6 +130,8 @@ namespace NavisCoord
                 var verified = Path.Combine(folder, "verify-result.txt");
                 var witnessRequest = Path.Combine(folder, "spatial-witness-request.txt");
                 var witnessResult = Path.Combine(folder, "spatial-witness-result.txt");
+                var visualRequest = Path.Combine(folder, "visual-reopen-request.txt");
+                var visualResult = Path.Combine(folder, "visual-reopen-result.txt");
                 _timer = new System.Windows.Forms.Timer { Interval = 200 };
                 _timer.Tick += (_, __) =>
                 {
@@ -143,6 +156,20 @@ namespace NavisCoord
                         try { AddWitnessProperty(Autodesk.Navisworks.Api.Application.ActiveDocument, 1); }
                         catch (Exception error) { result = error.ToString(); }
                         File.WriteAllText(witnessResult, result);
+                    }
+                    if (visual && File.Exists(visualRequest) && !File.Exists(visualResult))
+                    {
+                        var result = "verified";
+                        try
+                        {
+                            var active = Autodesk.Navisworks.Api.Application.ActiveDocument;
+                            active.OpenFile(Path.Combine(folder, "visual-persisted.nwf"));
+                            var saved = active.SavedViewpoints.ResolveGuid(Guid.Parse(File.ReadAllText(visualRequest))) as SavedViewpoint;
+                            if (saved == null || saved.ContainsAppearanceOverrides || saved.ContainsVisibilityOverrides)
+                                throw new InvalidOperationException("The persisted camera viewpoint did not survive reopening.");
+                        }
+                        catch (Exception error) { result = error.ToString(); }
+                        File.WriteAllText(visualResult, result);
                     }
                 };
                 _timer.Start();

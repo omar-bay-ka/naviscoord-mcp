@@ -208,6 +208,9 @@ namespace NavisCoord
         }
 
         public Dictionary<string, object> Execute(Dictionary<string, object> payload, JobManager.Job job = null)
+            => Execute(payload, job, null);
+
+        internal Dictionary<string, object> Execute(Dictionary<string, object> payload, JobManager.Job job, Action checkpoint)
         {
             try
             {
@@ -215,7 +218,7 @@ namespace NavisCoord
                 var operation = args.Choice("operation", "", "region", "nearby", "relation", "compare");
                 var producer = "spatial/" + operation;
                 var limit = args.Int("limit", 1, 200, 50);
-                var context = new QueryContext(_queries, args, job);
+                var context = new QueryContext(_queries, args, job, checkpoint);
                 if (args.Has("cursor"))
                 {
                     args.Keys("operation", "cursor", "limit");
