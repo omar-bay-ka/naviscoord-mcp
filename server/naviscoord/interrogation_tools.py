@@ -10,7 +10,7 @@ from .visibility_tools import ModelIndex, SetRefs
 
 
 class Scope(Contract):
-    kind: Literal["current_selection", "paths", "result", "saved_sets", "sources"] = "current_selection"
+    kind: Literal["current_selection", "paths", "result", "saved_sets", "sources", "federation"] = "current_selection"
     path_ids: PathIds | None = None
     result_ref: Name | None = None
     sets: SetRefs | None = None

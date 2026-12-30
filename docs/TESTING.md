@@ -13,6 +13,14 @@ python scripts/build_artifacts.py            # wheel + sdist, verificados leyén
 claude plugin validate .                     # manifiestos, contra el validador real
 ```
 
+### Engineering analysis acceptance
+
+Run `python -m pytest server/tests/test_engineering.py server/tests/test_mcp_surface.py` from the source environment. These tests cover point calculations, tessellated distance witnesses, closed-mesh volume, clearance evidence, portable revisions, takeoff coverage, and authorized exports.
+
+Use a disposable model with the source add-in for live checks. Submit captures for the intended target, poll with `navis_job_status`, and inspect coverage and evidence status before using the result. Mesh measurements are opt-in and describe the Navisworks tessellation. Bounding boxes provide clearance lower bounds. An empty Clash Detective run alone cannot establish compliance.
+
+On Manage 2026, open the installed `Samples/Quantification/Autodesk_Hospital_Sample.nwf` fixture to check the read-only workbook adapter. Inspect the summary, page the item, resource, and object tables, then request a row by ID to inspect the available variables. Export the captured result with `navis_analysis_export`.
+
 ### Live visibility acceptance
 
 Build the fixture add-in separately. It starts the production bridge with a disposable STL federation that includes nested hidden items, named selection and search sets, sample discipline and system properties, and two clash tests. The fixture handles its own lifecycle and writes its output beside the copied files.

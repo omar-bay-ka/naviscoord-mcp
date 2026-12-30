@@ -88,6 +88,17 @@
     Navisworks process. Copying them next to the plugin invites the loader to
     bind a second copy and fail in ways that are painful to diagnose.
   -->
+  <PropertyGroup Condition="Exists('$(NavisworksRefDir)Autodesk.Navisworks.Takeoff.dll')">
+    <DefineConstants>$(DefineConstants);NAVISCOORD_TAKEOFF</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(NavisworksRefDir)Autodesk.Navisworks.Takeoff.dll')">
+    <Reference Include="Autodesk.Navisworks.Takeoff">
+      <HintPath>$(NavisworksRefDir)Autodesk.Navisworks.Takeoff.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
   <ItemGroup>
     <Reference Include="Autodesk.Navisworks.Api">
       <HintPath>$(NavisworksRefDir)Autodesk.Navisworks.Api.dll</HintPath>

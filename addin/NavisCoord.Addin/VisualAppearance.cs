@@ -22,7 +22,7 @@ namespace NavisCoord
             _queries = queries;
         }
 
-        private readonly struct Material : IEquatable<Material>
+        internal readonly struct Material : IEquatable<Material>
         {
             public readonly double R, G, B, Transparency;
             public Material(double r, double g, double b, double transparency)
@@ -49,6 +49,66 @@ namespace NavisCoord
             public string Path;
             public Material Before, Original, Intended;
             public bool SetColor, SetTransparency, Reset;
+        }
+
+        internal sealed class Checkpoint
+        {
+            internal readonly SortedDictionary<string, Material> Values = new SortedDictionary<string, Material>(StringComparer.Ordinal);
+            internal object Signature => Values.Select(pair => new object[] { pair.Key, pair.Value.Values() }).ToArray();
+        }
+
+        internal Checkpoint CaptureCheckpoint(Document doc, object target, Checkpoint prior, Action check)
+        {
+            var result = new Checkpoint();
+            if (prior == null)
+            {
+                var items = AppearanceItems(doc, SectionArguments.Object(target, "appearance_target"), check);
+                foreach (var entry in Geometry(doc, items, check)) result.Values.Add(entry.Path, Read(entry.Item));
+            }
+            else
+            {
+                foreach (var pair in prior.Values)
+                {
+                    check();
+                    result.Values.Add(pair.Key, Read(ResolveCheckpointItem(doc, pair.Key)));
+                }
+            }
+            if (result.Values.Count == 0)
+                throw new SectionException("appearance_target_empty", "The appearance checkpoint needs a scope containing geometry.");
+            return result;
+        }
+
+        internal void ApplyCheckpoint(Document doc, Checkpoint desired)
+        {
+            var check = ModelQueryService.Budget();
+            var rows = desired.Values.Select(pair =>
+            {
+                check();
+                var row = WithMaterial(ResolveCheckpointItem(doc, pair.Key), pair.Key);
+                row.Intended = pair.Value;
+                return row;
+            }).Where(row => !row.Before.Matches(row.Intended)).ToArray();
+            foreach (var row in rows)
+            {
+                if (row.Intended.Matches(row.Original)) doc.Models.ResetPermanentMaterials(new[] { row.Item });
+                else
+                {
+                    using (var color = new Color(row.Intended.R, row.Intended.G, row.Intended.B))
+                        doc.Models.OverridePermanentColor(new[] { row.Item }, color);
+                    doc.Models.OverridePermanentTransparency(new[] { row.Item }, row.Intended.Transparency);
+                }
+            }
+            if (rows.Any(row => !Read(ResolveCheckpointItem(doc, row.Path)).Matches(row.Intended)))
+                throw new SectionException("appearance_verification_failed", "Scoped effective permanent materials did not verify.");
+            doc.ActiveView?.RequestDelayedRedraw(ViewRedrawRequests.All);
+        }
+
+        private static ModelItem ResolveCheckpointItem(Document doc, string path)
+        {
+            var item = NavisContext.Resolve(doc, path);
+            if (item == null || !item.HasGeometry)
+                throw new SectionException("visual_state_conflict", "A captured appearance path is no longer geometry.");
+            return item;
         }
 
         private readonly struct Style

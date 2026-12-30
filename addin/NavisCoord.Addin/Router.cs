@@ -51,9 +51,10 @@ namespace NavisCoord
             _selection = new SelectionService(_modelQuery);
             var visualTargets = new VisualTargets(_modelQuery);
             _camera = new CameraService(_modelQuery, visualTargets);
-            _visualState = new VisualState(_camera);
             var visualViewpoints = new VisualViewpoints(_camera, _modelQuery);
             var visualAppearance = new VisualAppearance(visualTargets, _modelQuery);
+            _visualState = new VisualState(_camera, visualAppearance);
+            var nativeClashes = new NativeClashService(_modelQuery);
             var spatial = new SpatialService(_modelQuery);
             var sets = new SavedSetService(_modelQuery);
             Interrogation = new InterrogationService(_modelQuery, _sections);
@@ -63,6 +64,11 @@ namespace NavisCoord
                 ["health"] = Health,
                 ["census"] = Census,
                 ["model/schema"] = SchemaHandlers.ModelSchema,
+                ["engineering/points"] = p => EngineeringCapture.Points(p, _modelQuery.Revision),
+                ["engineering/inspection_image"] = p => EngineeringCapture.InspectionImage(p, _modelQuery.Revision),
+                ["engineering/publish_items"] = p => EngineeringCapture.PublishItems(p, _modelQuery),
+                [NativeQuantification.Route] = p => NativeQuantification.Read(p, _modelQuery.Revision),
+                [NativeClashService.ReadRoute] = p => nativeClashes.Read(p),
                 ["clash/tests"] = ListTests,
                 ["clash/export"] = p => ExportWithItemRevision(p, null),
                 ["analysis/revision"] = p => new Dictionary<string, object> { ["analysis_revision"] = AnalysisRevision.Current(RequireDocument()) },
@@ -125,6 +131,8 @@ namespace NavisCoord
                 ["document/save"] = SaveHandlers.Save,
                 ["document/save_as"] = SaveHandlers.SaveAs,
                 ["clash/export"] = ExportWithItemRevision,
+                [NativeClashService.ReadRoute] = nativeClashes.Read,
+                [NativeQuantification.Route] = (p, job) => NativeQuantification.Read(p, _modelQuery.Revision, job),
                 ["clash/run"] = (p, _) => WriteHandlers.RunTests(p),
                 ["clash/group"] = (p, _) => WriteHandlers.ApplyGroups(p),
                 ["clash/apply_rules"] = (p, _) => WriteHandlers.ApplyIgnoreRules(p),
@@ -132,6 +140,8 @@ namespace NavisCoord
                 ["sets/build_search"] = (p, _) => WriteHandlers.BuildCriteriaSets(p),
                 ["clash/matrix"] = (p, _) => WriteHandlers.BuildClashMatrix(p)
             };
+            foreach (var route in NativeClashService.WriteRoutes)
+                _routes.Add(route, p => nativeClashes.Mutate(route, p));
             foreach (var operation in SectionService.Reads.Concat(SectionService.Mutations))
                 _routes.Add("section/" + operation, p => _sections.Execute(operation, p));
             foreach (var operation in CameraService.Writes.Append(CameraService.Read))
@@ -233,7 +243,8 @@ namespace NavisCoord
                 ["viewpoint_routes"] = VisualViewpoints.Reads.Concat(VisualViewpoints.Writes).ToArray(),
                 ["appearance_routes"] = VisualAppearance.Writes.Append("get_state").ToArray(),
                 ["working_state_components"] = (bool)SectionService.Describe()["core"] ?
-                    new[] { "camera", "selection", "clipping", "visibility" } : new[] { "camera", "selection", "visibility" },
+                    new[] { "camera", "selection", "clipping", "visibility", "appearance" } : new[] { "camera", "selection", "visibility", "appearance" },
+                ["selective_viewpoint_components"] = CameraService.ViewpointComponents,
                 ["full_viewpoint_activation"] = false, ["review_preserving_update"] = false,
                 ["section_intersection_framing"] = (bool)SectionService.Describe()["core"], ["native_walkthrough"] = false
             };
@@ -250,6 +261,10 @@ namespace NavisCoord
                 ["version"] = 1, ["operations"] = InterrogationService.Operations,
                 ["capture_consistency"] = "bounded_ui_turn",
                 ["native_links"] = true
+            };
+            capabilities["native_quantification"] = new Dictionary<string, object>
+            {
+                ["read_only_workbook"] = NativeQuantification.Supported
             };
             capabilities["spatial_queries"] = new Dictionary<string, object>
             {
@@ -687,7 +702,7 @@ namespace NavisCoord
 
         private static readonly string[] LevelProperties = { "Level", "Reference Level", "Nivel" };
 
-        private static Dictionary<string, object> DescribeClash(
+        internal static Dictionary<string, object> DescribeClash(
             Document doc, ClashTest test, ClashResult result, double scale, List<string> wanted,
             NodePropertyCache<ModelItem> cache = null)
         {

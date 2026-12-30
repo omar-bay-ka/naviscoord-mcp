@@ -1675,35 +1675,56 @@ namespace NavisCoord
 
             var doc = Router.RequireDocument();
             var requested = new HashSet<string>(Json.StrArr(payload, "tests"), StringComparer.OrdinalIgnoreCase);
+            var nativeIds = Json.StrArr(payload, "test_guids").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var data = doc.GetClash().TestsData;
+            var native = nativeIds.Length > 0;
+            if (native && requested.Count > 0)
+                return Refusal("clash/run", "invalid_arguments", DocumentContext.Fingerprint(doc), "Choose names or native test GUIDs.");
 
             // Snapshot names only. Any object captured here would be dead by
             // the second iteration.
-            var names = doc.GetClash().TestsData.Tests
+            var names = data.Tests
                 .OfType<ClashTest>()
                 .Select(t => t.DisplayName ?? string.Empty)
                 .Where(n => requested.Count == 0 || requested.Contains(n))
                 .ToList();
 
-            var ran = new List<object>();
-            foreach (var name in names)
+            if (native)
             {
-                var before = CountByName(doc, name);
-
-                var test = FindTest(doc, name);
+                try { foreach (var id in nativeIds) NativeClashService.ReadRef<ClashTest>(data, id); }
+                catch (SectionException error)
+                { return Refusal("clash/run", error.Code, DocumentContext.Fingerprint(doc), error.Message); }
+            }
+            var ran = new List<object>();
+            foreach (var reference in native ? nativeIds.AsEnumerable() : names)
+            {
+                ClashTest Live() => native ? data.ResolveGuid(Guid.Parse(reference)) as ClashTest : FindTest(doc, reference);
+                var test = Live();
                 if (test == null) continue;
-                doc.GetClash().TestsData.TestsRunTest(test);
+                var name = test.DisplayName ?? "";
+                var before = Router.CountResults(test);
+                data.TestsRunTest(test);
 
                 // Fresh lookups: everything from before the run is invalid.
-                var after = CountByName(doc, name);
-                var status = FindTest(doc, name)?.Status.ToString() ?? "Unknown";
+                var current = Live();
+                var after = current == null ? 0 : Router.CountResults(current);
+                var status = current?.Status.ToString() ?? "Unknown";
 
-                ran.Add(new Dictionary<string, object>
+                var row = new Dictionary<string, object>
                 {
                     ["name"] = name,
                     ["status"] = status,
                     ["results_before"] = (double)before,
                     ["results_after"] = (double)after
-                });
+                };
+                if (native)
+                {
+                    row["guid"] = reference;
+                    row["type"] = current?.TestType.ToString();
+                    row["tolerance_m"] = current == null ? (double?)null : current.Tolerance * NavisContext.MetreScale(doc);
+                    row["last_run"] = current?.LastRun?.ToString("o", CultureInfo.InvariantCulture);
+                }
+                ran.Add(row);
             }
 
             if (ran.Count == 0)
@@ -1720,7 +1741,7 @@ namespace NavisCoord
                     StringComparison.OrdinalIgnoreCase));
             return Sealed("clash/run", payload,
                 new Dictionary<string, object> { ["action"] = "run_tests", ["tests"] = ran },
-                requested: names.Count, applied: ran.Count, verified: complete,
+                requested: native ? nativeIds.Length : names.Count, applied: ran.Count, verified: complete,
                 verificationSource: VerificationSources.ClashTestStatusReread,
                 warnings: complete < ran.Count
                     ? new[] { (ran.Count - complete) + " test(s) no quedaron Complete: sus " +
@@ -1732,12 +1753,6 @@ namespace NavisCoord
             => doc.GetClash().TestsData.Tests
                 .OfType<ClashTest>()
                 .FirstOrDefault(t => string.Equals(t.DisplayName, name, StringComparison.OrdinalIgnoreCase));
-
-        private static int CountByName(Document doc, string name)
-        {
-            var test = FindTest(doc, name);
-            return test == null ? 0 : Router.CountResults(test);
-        }
 
         // ---------------------------------------------------- clash groups
 
@@ -2310,7 +2325,7 @@ namespace NavisCoord
         /// </remarks>
         private static System.Reflection.MethodInfo _editStatusMethod;
 
-        private static void EditResultStatus(
+        internal static void EditResultStatus(
             DocumentClashTests data, ClashResult result, ClashResultStatus status)
         {
             // Cachear el MethodInfo: el triaje de reglas puede editar miles de

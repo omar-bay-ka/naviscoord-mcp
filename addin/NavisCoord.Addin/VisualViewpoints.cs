@@ -13,7 +13,7 @@ namespace NavisCoord
         private readonly ModelQueryService _queries;
         private readonly VisualPlans _plans = new VisualPlans();
         internal static readonly string[] Reads = { "list", "get", "manifest" };
-        internal static readonly string[] Writes = { "create", "activate", "organize" };
+        internal static readonly string[] Writes = { "create", "activate", "organize", "update", "activate_components" };
 
         public VisualViewpoints(CameraService camera, ModelQueryService queries)
         {
@@ -42,13 +42,18 @@ namespace NavisCoord
                 var envelope = new[] { "expected_document_fingerprint", "target_id", "idempotency_key" };
                 switch (operation)
                 {
+                    case "update":
+                    case "activate_components":
+                        return ChangeAttributes(route, operation, doc, tree, args, payload, envelope, fingerprint);
                     case "list":
                         args.Keys(envelope.Concat(new[] { "folder", "recursive", "name_contains", "types", "limit", "cursor" }).ToArray());
                         return List(tree, args, fingerprint, _queries.Revision.Current(doc));
                     case "get":
                         args.Keys(envelope.Concat(new[] { "ref", "include_comments" }).ToArray());
+                        var item = tree.Resolve(args.Object("ref"));
                         return new Dictionary<string, object> { ["document_fingerprint"] = fingerprint, ["tree_revision"] = tree.Revision,
-                            ["item"] = tree.Describe(tree.Resolve(args.Object("ref")), true, args.Boolean("include_comments", false)) };
+                            ["item"] = tree.Describe(item, true, args.Boolean("include_comments", false)),
+                            ["component_support"] = item is SavedViewpoint viewpoint ? ComponentSupport(viewpoint) : null };
                     case "manifest":
                         args.Keys(envelope.Append("refs").ToArray());
                         var items = args.Array("refs", 1, 32).Select(raw => tree.Resolve(SectionArguments.Object(raw, "ref")))
@@ -75,6 +80,182 @@ namespace NavisCoord
             catch (SectionException ex)
             {
                 return write ? WriteHandlers.Refusal(route, ex.Code, fingerprint, ex.Message) : SpatialService.Failure(ex);
+            }
+        }
+
+        private Dictionary<string, object> ChangeAttributes(string route, string operation, Document doc, Tree tree,
+            SectionArguments args, Dictionary<string, object> payload, string[] envelope, string fingerprint)
+        {
+            var update = operation == "update";
+            var dryRun = args.Boolean("dry_run", true);
+            args.Keys(envelope.Concat(new[] { "dry_run", dryRun ? "request" : "plan_id" }).ToArray());
+            var scope = fingerprint + "/" + _queries.Revision.Current(doc) + "/" + _camera.Scope(doc);
+            var planId = dryRun ? "" : args.Text("plan_id");
+            var key = dryRun ? "" : args.Text("idempotency_key");
+            if (!dryRun && VisualPlans.Replay(route, fingerprint, scope, planId, key, out var replay)) return replay;
+            var raw = dryRun ? args.Raw("request") : _plans.Spec(planId, route, scope);
+            var request = SectionArguments.Object(raw, "request");
+            request.Keys(update ? new[] { "ref", "components", "source" } : new[] { "ref", "components", "full" });
+            if (!(tree.Resolve(request.Object("ref")) is SavedViewpoint saved))
+                throw new SectionException("invalid_viewpoint_type", "Select one static saved viewpoint.");
+            var full = request.Boolean("full", false);
+            var components = full ? CameraService.ViewpointComponents :
+                VisibilityTargets.Strings(request, "components", 1, 6).Distinct(StringComparer.Ordinal).ToArray();
+            if (components.Any(component => !CameraService.ViewpointComponents.Contains(component)))
+                throw new SectionException("unsupported_visual_attribute", "This host profile supports camera, projection, sectioning and display.");
+            var id = saved.Guid;
+            if (update && (id == Guid.Empty || Equals(doc.SavedViewpoints.CurrentSavedViewpoint, saved) ||
+                saved.ContainsAppearanceOverrides || saved.ContainsVisibilityOverrides || RedlineCount(saved) > 0))
+                throw new SectionException("unsupported_viewpoint_update",
+                    "An identity-preserving update is available for inactive viewpoints with a GUID and no native overrides or redlines.");
+            using (var current = update ? saved.Viewpoint : doc.ActiveView.CreateViewpointCopy())
+            using (var source = update ? Source(doc, request.Object("source")) : saved.Viewpoint)
+            using (var expected = current.CreateCopy())
+            {
+                CameraService.CopyComponents(doc, expected, source, components);
+                var review = Review(saved);
+                var evidence = new object[] { tree.Revision, tree.Reference(saved), review, CameraService.ComponentEvidence(doc, current),
+                    CameraService.ComponentEvidence(doc, source), CameraService.ComponentEvidence(doc, expected),
+                    doc.ActiveView.GetClippingPlanes(), ClippingEvidence(current), ClippingEvidence(source) };
+                var result = new Dictionary<string, object>
+                {
+                    ["item"] = tree.Reference(saved), ["attributes_planned"] = components, ["visual_scope"] = scope,
+                    ["unavailable_attributes"] = full ? new[] { "visibility", "appearance" } : Array.Empty<string>(),
+                    ["before"] = CameraService.DescribeSaved(doc, current), ["after_planned"] = CameraService.DescribeSaved(doc, expected)
+                };
+                if (dryRun)
+                {
+                    result["plan_id"] = _plans.Add(route, scope, raw, evidence);
+                    return WriteHandlers.Sealed(route, payload, result, 1, 0, 0, VerificationSources.NotApplicable, true);
+                }
+                _plans.Consume(planId, route, scope, evidence);
+                result["plan_id"] = planId;
+                try
+                {
+                    if (update) UpdateDetached(doc, saved, expected, components, review);
+                    else ApplyWorking(doc, current, expected);
+                    result["attributes_verified"] = components;
+                    var reply = WriteHandlers.Sealed(route, payload, result, 1, 1, 1,
+                        update ? VerificationSources.SavedViewpointReread : VerificationSources.WorkingViewReread);
+                    IdempotencyLedger.Remember(key, reply);
+                    return reply;
+                }
+                catch (SectionException error)
+                {
+                    var failure = WriteHandlers.Refusal(route, error.Code, fingerprint, error.Message);
+                    failure["plan_id"] = planId;
+                    failure["visual_scope"] = scope;
+                    IdempotencyLedger.Remember(key, failure);
+                    return failure;
+                }
+            }
+        }
+
+        internal static int RedlineCount(SavedViewpoint saved)
+        {
+            using (var redlines = saved.Redlines) return redlines?.Size() ?? 0;
+        }
+
+        private static object ComponentSupport(SavedViewpoint item)
+        {
+            using (var view = item.Viewpoint)
+            using (var clipping = view.ClipPlanes)
+                return new Dictionary<string, object>
+                {
+                    ["camera"] = true, ["projection"] = true, ["sectioning"] = clipping != null,
+                    ["display"] = view.HasRenderStyle || view.HasLighting,
+                    ["visibility_saved"] = item.ContainsVisibilityOverrides, ["appearance_saved"] = item.ContainsAppearanceOverrides,
+                    ["redline_count"] = RedlineCount(item)
+                };
+        }
+
+        private static object ClippingEvidence(Viewpoint view)
+        {
+            using (var clipping = view.ClipPlanes)
+            {
+                if (clipping == null) return null;
+                return Enumerable.Range(0, clipping.Size()).Select(index =>
+                {
+                    using (var plane = clipping.Get(index))
+                        return plane == null ? null : new object[] { plane.Normal.X, plane.Normal.Y, plane.Normal.Z, plane.Distance };
+                }).ToArray();
+            }
+        }
+
+        private static void UpdateDetached(Document doc, SavedViewpoint saved, Viewpoint expected, string[] components, object review)
+        {
+            var data = doc.SavedViewpoints;
+            var parent = saved.Parent;
+            var index = Index(parent, saved);
+            var id = saved.Guid;
+            using (var backup = (SavedViewpoint)saved.CreateCopy())
+            using (var detached = (SavedViewpoint)saved.CreateCopy())
+            {
+                detached.Guid = id;
+                backup.Guid = id;
+                using (var writable = detached.Viewpoint)
+                {
+                    if (writable.IsReadOnly) throw new SectionException("unsupported_viewpoint_update", "The detached native viewpoint is read-only.");
+                    CameraService.CopyComponents(doc, writable, expected, components);
+                }
+                using (var checkedCopy = detached.Viewpoint)
+                    if (!CameraService.SameComponents(doc, checkedCopy, expected))
+                        throw new SectionException("unsupported_viewpoint_update", "This host does not retain edits to the detached camera.");
+                try
+                {
+                    data.ReplaceWithCopy(parent, index, detached);
+                    var live = data.ResolveGuid(id) as SavedViewpoint;
+                    if (live == null || !Equals(live.Parent, parent) || Index(parent, live) != index ||
+                        CanonicalPayload.Hash(Review(live)) != CanonicalPayload.Hash(review) || RedlineCount(live) != 0 ||
+                        live.ContainsAppearanceOverrides || live.ContainsVisibilityOverrides)
+                        throw new InvalidOperationException("The saved identity, position or review data did not verify.");
+                    using (var view = live.Viewpoint)
+                        if (!CameraService.SameComponents(doc, view, expected))
+                            throw new InvalidOperationException("The saved viewpoint components did not verify.");
+                }
+                catch (Exception error)
+                {
+                    try
+                    {
+                        data.ReplaceWithCopy(parent, index, backup);
+                        var restored = data.ResolveGuid(id) as SavedViewpoint;
+                        if (restored == null || !Equals(restored.Parent, parent) || Index(parent, restored) != index ||
+                            CanonicalPayload.Hash(Review(restored)) != CanonicalPayload.Hash(review) ||
+                            restored.ContainsAppearanceOverrides || restored.ContainsVisibilityOverrides || RedlineCount(restored) != 0)
+                            throw new InvalidOperationException("The original saved viewpoint did not verify.");
+                        using (var original = backup.Viewpoint)
+                        using (var live = restored.Viewpoint)
+                            if (!CameraService.SameComponents(doc, original, live))
+                                throw new InvalidOperationException("The restored camera did not verify.");
+                    }
+                    catch (Exception rollback)
+                    { throw new SectionException("viewpoint_rollback_failed", rollback.Message); }
+                    throw new SectionException("viewpoint_verification_failed", error.Message);
+                }
+            }
+        }
+
+        private static void ApplyWorking(Document doc, Viewpoint before, Viewpoint expected)
+        {
+            var view = doc.ActiveView;
+            try
+            {
+                doc.CurrentViewpoint.CopyFrom(expected);
+                using (var live = view.CreateViewpointCopy())
+                    if (!CameraService.SameComponents(doc, live, expected))
+                        throw new InvalidOperationException("The working viewpoint did not verify.");
+            }
+            catch (Exception error)
+            {
+                try
+                {
+                    doc.CurrentViewpoint.CopyFrom(before);
+                    using (var restored = view.CreateViewpointCopy())
+                        if (!CameraService.SameComponents(doc, restored, before))
+                            throw new InvalidOperationException("The original working viewpoint did not verify.");
+                }
+                catch (Exception rollback) { throw new SectionException("viewpoint_rollback_failed", rollback.Message); }
+                throw new SectionException("viewpoint_verification_failed", error.Message);
             }
         }
 

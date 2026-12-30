@@ -56,6 +56,11 @@ from . import viewpoint_exchange
 from . import interrogation_tools as interrogation
 from . import spatial_tools as spatial
 from . import set_tools as saved_sets
+from . import engineering_clash as native_clash
+from . import engineering_measure as engineering
+from . import engineering_quantity as quantity
+from . import engineering_results as engineering_results
+from . import engineering_revisions as revisions
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -1200,7 +1205,7 @@ def navis_build_clash_matrix(
             "name": pair.name,
             "sets_a_guids": [item.guid for item in pair.sets_a],
             "sets_b_guids": [item.guid for item in pair.sets_b],
-            "type": pair.type,
+            "type": "Duplicate" if pair.type == "Duplicates" else pair.type,
             "tolerance_m": pair.tolerance_m,
         } for pair in pairs]
         return STATE.bridge.build_matrix(specs, prefix, dry_run, replace_existing, fingerprint, idempotency_key, session=session)
@@ -1241,15 +1246,22 @@ def navis_build_clash_matrix(
 
 @mcp.tool(annotations=_read_only("Tests de clash del documento"))
 @_guard
-def navis_list_tests() -> dict[str, Any]:
-    """Lista los tests de clash del documento con su estado y conteo."""
+def navis_list_tests(
+    test_guid: native_clash.Guid | None = None, native: bool = False,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """List clash tests. Request the native catalog or a test GUID for full settings and review counts."""
+    if native or test_guid is not None or cursor is not None:
+        return native_clash.test_list(STATE, test_guid, limit, cursor)
     return STATE.bridge.list_tests()
 
 
 @mcp.tool(annotations=_destructive("Correr tests de clash"))
 @_guard
 def navis_run_tests(
-    tests: list[str] | None = None, expected_document_fingerprint: str = "", idempotency_key: str = ""
+    tests: list[str] | None = None, expected_document_fingerprint: str = "", idempotency_key: str = "",
+    test_guids: Annotated[list[native_clash.Guid], Field(min_length=1, max_length=128)] | None = None,
+    run_async: bool = False,
 ) -> dict[str, Any]:
     """Corre los tests indicados, o todos si no se especifica ninguno.
 
@@ -1260,6 +1272,23 @@ def navis_run_tests(
     por el mismo guardia que el resto de las mutaciones aunque no tenga
     dry_run: no hay ensayo posible de una corrida de clash.
     """
+    if test_guids is not None or run_async:
+        from uuid import uuid4
+        if test_guids is not None and tests is not None:
+            return engineering_results.invalid("Supply test names or test GUIDs.")
+        session = STATE.bridge.resolve(for_mutation=True)
+        if test_guids is not None:
+            STATE.bridge.require("clash/native", session=session)
+        fingerprint = STATE.require_mutable(expected_document_fingerprint, session=session)
+        request = {"expected_document_fingerprint": fingerprint, "target_id": session.target_id,
+                   "idempotency_key": idempotency_key or uuid4().hex}
+        if test_guids is not None:
+            request["test_guids"] = test_guids
+        if tests is not None:
+            request["tests"] = tests
+        if run_async:
+            return STATE.bridge.submit_job("clash/run", request, target_id=session.target_id, session=session)
+        return STATE.bridge.call("clash/run", request, mutating=True, session=session)
     fingerprint = STATE.require_mutable(expected_document_fingerprint)
     payload = STATE.bridge.run_tests(tests, fingerprint, idempotency_key)
     payload.setdefault("document_fingerprint_before", fingerprint)
@@ -2757,11 +2786,38 @@ def navis_viewpoint_create(
 @mcp.tool(annotations=_additive("Apply a saved viewpoint camera"))
 @_guard
 def navis_viewpoint_activate(
-    ref: visual.ViewpointRef, mode: Literal["camera"] = "camera", preserve_working: bool = True,
+    ref: visual.ViewpointRef | None = None, mode: Literal["camera", "selective", "full"] = "camera", preserve_working: bool = True,
     expected_document_fingerprint: str = "",
-) -> visual.CameraOutput:
-    """Apply the saved camera fields to the live view. Optionally capture the working camera for restoration."""
-    return visual.call(STATE, "viewpoint/activate", locals(), write=True)
+    components: list[visual.ViewpointComponent] | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+) -> visual.CameraOutput | visibility.MutationOutput:
+    """Apply the saved camera immediately, or preview selective activation of supported native viewpoint attributes."""
+    if mode == "camera" and components is None and plan_id is None:
+        if ref is None:
+            return engineering_results.invalid("Select an existing saved viewpoint.")
+        return visual.call(STATE, "viewpoint/activate", {"ref": ref, "mode": "camera", "preserve_working": preserve_working,
+                           "expected_document_fingerprint": expected_document_fingerprint}, write=True)
+    if dry_run and (ref is None or (mode != "full" and not components) or mode == "full" and components):
+        return engineering_results.invalid("Preview with a viewpoint and either full mode or explicit components.")
+    if not dry_run and (ref is not None or components):
+        return engineering_results.invalid("Apply with only the preview plan ID and document guards.")
+    request = None if not dry_run else {"ref": ref.model_dump(mode="json", exclude_none=True), "full": True} if mode == "full" else {
+        "ref": ref.model_dump(mode="json", exclude_none=True), "components": components,
+    }
+    return visual.call(STATE, "viewpoint/activate_components", {"request": request, "dry_run": dry_run, "plan_id": plan_id,
+                       "idempotency_key": idempotency_key, "expected_document_fingerprint": expected_document_fingerprint},
+                       write=True, planned=True)
+
+
+@mcp.tool(annotations=_destructive("Update a saved viewpoint", idempotent=True))
+@_guard
+def navis_viewpoint_update(
+    request: visual.ViewpointUpdate | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> visibility.MutationOutput:
+    """Preview a selective update from the current view or a supplied camera. Verify saved viewpoint identity and review data."""
+    return visual.call(STATE, "viewpoint/update", locals(), write=True, planned=True)
 
 
 @mcp.tool(annotations=_destructive("Organize native saved viewpoints", idempotent=True))
@@ -2866,8 +2922,9 @@ def navis_appearance_profile_manage(
 def navis_visual_capture(
     components: list[Literal["camera", "clipping", "selection", "active_viewpoint", "visibility", "appearance"]] | None = None,
     run_async: bool = False,
+    appearance_target: visual.ItemTarget | None = None,
 ) -> visual.CheckpointOutput:
-    """Capture working camera, selection and supported clipping for an inspection. The result lists the restorable components."""
+    """Capture the working view. Supply an explicit appearance target to capture scoped effective permanent materials."""
     return visual.call(STATE, "visual_state/capture", locals())
 
 
@@ -2875,7 +2932,7 @@ def navis_visual_capture(
 @_guard
 def navis_visual_restore(
     snapshot_id: visual.Name | None = None,
-    components: list[Literal["camera", "clipping", "selection", "visibility"]] | None = None,
+    components: list[Literal["camera", "clipping", "selection", "visibility", "appearance", "active_viewpoint"]] | None = None,
     dry_run: bool = True, plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
     expected_document_fingerprint: str = "",
     run_async: bool = False,
@@ -3654,14 +3711,23 @@ def navis_job_status(job_id: str) -> dict[str, Any]:
     llamada atómica del API dice «indeterminate» y la fase, en vez de inventar
     una barra.
     """
-    return STATE.bridge.job_status(job_id)
+    return engineering_results.JOBS.status(job_id) if job_id.startswith("engineering-") else STATE.bridge.job_status(job_id)
 
 
 @mcp.tool(annotations=_read_only("Trabajos de la sesión"))
 @_guard
 def navis_jobs() -> dict[str, Any]:
     """Los trabajos de esta sesión del puente, con el que esté activo."""
-    return STATE.bridge.job_list()
+    engineering_jobs = engineering_results.JOBS.list()
+    try:
+        reply = STATE.bridge.job_list()
+    except BridgeError:
+        if not engineering_jobs:
+            raise
+        reply = {}
+    if engineering_jobs:
+        reply["engineering_jobs"] = engineering_jobs
+    return reply
 
 
 @mcp.tool(annotations=_additive("Cancelar un trabajo en curso", idempotent=True))
@@ -3676,7 +3742,7 @@ def navis_cancel_job(job_id: str) -> dict[str, Any]:
     límite seguro y reporta «partial»; si es atómico, se te dice que no se
     puede y que terminará solo.
     """
-    return STATE.bridge.job_cancel(job_id)
+    return engineering_results.JOBS.cancel(job_id) if job_id.startswith("engineering-") else STATE.bridge.job_cancel(job_id)
 
 
 # ----------------------------------------------------------------- guardado
@@ -3914,8 +3980,13 @@ def navis_analysis_state() -> dict[str, Any]:
 
 @mcp.tool(annotations=_additive("Guardar una revisión de análisis"))
 @_guard
-def navis_snapshot(path: str, overwrite: bool = False) -> dict[str, Any]:
+def navis_snapshot(path: str, overwrite: bool = False, mode: Literal["issues", "native"] = "issues") -> dict[str, Any]:
     """Guarda todas las incidencias con IDs persistentes, perfil y revisión del modelo."""
+    if mode == "native":
+        engineering_results.writes_allowed()
+        output_policy().resolve_file(path, overwrite=overwrite, create_parents=False)
+        result = native_clash.snapshot(STATE)
+        return engineering_results.export(result["result_id"], path, "json", overwrite)
     from .history import snapshot
     result = STATE.require_fresh_result()
     data = snapshot(result, STATE.stamp())
@@ -3927,11 +3998,305 @@ def navis_snapshot(path: str, overwrite: bool = False) -> dict[str, Any]:
 
 @mcp.tool(annotations=_read_only("Comparar entregas de coordinación"))
 @_guard
-def navis_compare_snapshot(path: str) -> dict[str, Any]:
+def navis_compare_snapshot(path: str, mode: Literal["issues", "native"] = "issues") -> dict[str, Any]:
     """Compara una revisión guardada con el análisis vigente: nuevos, persistentes y cambios."""
+    if mode == "native":
+        return native_clash.compare_snapshot(STATE, path)
     from .history import snapshot, compare, load_snapshot
     previous = load_snapshot(path)
     return compare(previous, snapshot(STATE.require_fresh_result(), STATE.stamp()))
+
+
+@mcp.tool(annotations=_read_only("Measure explicit or native 3D points"))
+@_guard
+def navis_measure_points(
+    operation: engineering.PointOperation,
+    points: Annotated[list[engineering.PointReference], Field(min_length=2, max_length=1000)],
+    frame: engineering.CoordinateFrame, length_unit: engineering.LengthUnit = "m",
+    planarity_tolerance_m: Annotated[FiniteFloat, Field(ge=0)] = 0,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Measure distance, coordinate differences, route length, angle, slope or planar polygon area in a declared frame."""
+    return engineering.measure_points(STATE, operation, points, frame, length_unit, planarity_tolerance_m,
+                                      expected_document_fingerprint)
+
+
+@mcp.tool(annotations=_read_only("Measure model dimensions and geometric quantities"))
+@_guard
+def navis_measure_geometry(request: engineering.GeometryRequest, run_async: bool = True) -> dict[str, Any]:
+    """Return bounding extents, bound nominal properties and optional metrics on supported loaded tessellation."""
+    return engineering.geometry(STATE, request, run_async)
+
+
+@mcp.tool(annotations=_read_only("Measure separation between items"))
+@_guard
+def navis_measure_item_distance(request: engineering.DistanceRequest, run_async: bool = True) -> dict[str, Any]:
+    """Screen two scopes or a point against a scope, optionally refining surface distances against loaded tessellation."""
+    return engineering.distances(STATE, request, run_async)
+
+
+@mcp.tool(annotations=_read_only("Evaluate engineering clearances"))
+@_guard
+def navis_measure_clearances(request: engineering.ClearanceRequest, run_async: bool = True) -> dict[str, Any]:
+    """Screen a caller-supplied minimum clearance across two live scopes and retain pair-level evidence."""
+    return engineering.distances(STATE, request, run_async)
+
+
+@mcp.tool(annotations=_additive("Inspect a measurement in the active model"))
+@_guard
+def navis_measure_visualize(
+    result_id: engineering_results.ResultId, row_number: Annotated[int, Field(ge=1)] = 1,
+    dry_run: bool = True, expected_document_fingerprint: str = "",
+    focus: bool = True, image_path: str | None = None, highlight: bool = False,
+    save_viewpoint_name: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Inspect a witness row by framing its endpoints, highlighting involved elements, saving a viewpoint or generating an annotated PNG."""
+    from itertools import islice
+    manifest = engineering_results.STORE.manifest(result_id)
+    if manifest["kind"] not in {"measurement", "clearance"}:
+        return engineering_results.invalid("Select a measurement or clearance result.")
+    row = next(islice(engineering_results.STORE.rows(result_id), row_number - 1, row_number), None)
+    if row is None:
+        return engineering_results.invalid("The requested witness row does not exist.")
+    evidence = manifest["evidence"]
+    capture = evidence.get("capture_b", evidence.get("capture", evidence))
+    a, b = row.get("witness_a_m"), row.get("witness_b_m")
+    if a is None or b is None:
+        return {"error": "witness_unavailable", "detail": "This evidence row has no measured endpoint pair."}
+    if not capture.get("document_fingerprint") or not capture.get("target_id"):
+        return {"error": "frame_unverified", "detail": "This measurement does not reference a live federation."}
+    padding = max(0.01, (row["distance_m"] or 0) * 0.10)
+    target = {"kind": "box", "min": [min(x, y) - padding for x, y in zip(a, b)],
+              "max": [max(x, y) + padding for x, y in zip(a, b)], "unit": "m"}
+    paths = sorted({path for key in ("first_path_id", "second_path_id") if (path := row.get(key))})
+    if highlight and not paths:
+        return engineering_results.invalid("This witness has no captured model elements to highlight.")
+    if not any((focus, image_path, highlight, save_viewpoint_name)):
+        return engineering_results.invalid("Select at least one inspection action.")
+    detail = {"result_id": result_id, "row_number": row_number, "witness": row, "camera_target": target,
+              "planned_focus": focus, "planned_image_path": image_path, "planned_highlight_paths": paths if highlight else [],
+              "planned_viewpoint_name": save_viewpoint_name}
+    if dry_run:
+        return {**detail, "status": "preview"}
+    if expected_document_fingerprint != capture["document_fingerprint"]:
+        return engineering_results.invalid("Apply with the captured document fingerprint.")
+    session = STATE.bridge.resolve_target(capture["target_id"])
+    caps = STATE.bridge.capabilities(refresh=True, session=session)
+    if caps.get("model_search_selection", {}).get("model_revision") != capture["model_revision"]:
+        return {"error": "model_revision_changed", "detail": "Recompute this witness on the current model revision."}
+    authorised = None
+    if image_path is not None:
+        engineering_results.writes_allowed()
+        if Path(image_path).suffix.lower() != ".png":
+            return engineering_results.invalid("The measurement inspection image must use a .png destination.")
+        authorised = output_policy().resolve_file(image_path)
+        STATE.bridge.require("engineering/inspection_image", session=session)
+    response = {"status": "completed"}
+    if focus or highlight or save_viewpoint_name:
+        fingerprint = STATE.require_mutable(expected_document_fingerprint, session=session)
+    completed = []
+    planned = []
+    if highlight:
+        planned.append(("selection/change", {"mode": "add", "path_ids": paths, "expected_model_revision": capture["model_revision"]}))
+    if save_viewpoint_name:
+        planned.append(("viewpoint/create", {"specs": [{"name": save_viewpoint_name,
+            "source": {"kind": "fit", "fit": {"target": target, "margin": 0.10}}}]}))
+    for route, _ in planned:
+        STATE.bridge.require(route, session=session)
+    if focus:
+        STATE.bridge.require("camera/fit", session=session)
+        response = STATE.bridge.call("camera/fit", {"target": target, "margin": 0.10, "bounds_mode": "unclipped",
+                                                   "expected_document_fingerprint": fingerprint, "target_id": session.target_id},
+                                     session=session, mutating=True)
+        if response.get("error") or response.get("status") != "completed":
+            return {**response, **detail}
+        completed.append("camera")
+    for route, request in planned:
+        try:
+            applied = engineering.apply_inspection_plan(STATE.bridge, session, route, request, fingerprint)
+            if applied.get("status") != "completed":
+                return {**response, **detail, "status": "partial" if completed else "failed", "action_error": applied}
+            completed.append(route)
+            detail["selection" if route == "selection/change" else "viewpoint"] = applied
+        except BridgeError as error:
+            return {**response, **detail, "status": "partial" if completed else "failed", "action_error": error.to_json()}
+    if authorised:
+        try:
+            image = STATE.bridge.call("engineering/inspection_image", {
+                "expected_document_fingerprint": expected_document_fingerprint,
+                "expected_model_revision": capture["model_revision"], "points_m": [a, b],
+            }, session=session, mutating=False)
+            if "error" in image:
+                return {**response, **detail, "image_error": image, "status": "partial" if completed else "failed"}
+            detail["image"] = engineering.write_inspection(authorised, image, row)
+        except (BridgeError, StateError, OSError, ValueError) as error:
+            return {**response, **detail, "status": "partial" if completed else "failed", "image_error": str(error)}
+    return {**response, **detail}
+
+
+@mcp.tool(annotations=_destructive("Manage a native clash test", idempotent=True))
+@_guard
+def navis_clash_manage_test(
+    request: native_clash.TestRequest | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Preview or apply one native test creation, edit, rename, duplication, move, deletion, reset or compaction."""
+    return native_clash.write(STATE, "clash/manage_test", **locals())
+
+
+@mcp.tool(annotations=_read_only("Query native clash results"))
+@_guard
+def navis_clash_query_results(
+    filters: native_clash.ResultFilters | None = None, result_id: engineering_results.ResultId | None = None,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Capture and page native individual clashes and groups directly by their GUIDs, scope and result attributes."""
+    return native_clash.query(STATE, filters, result_id, limit, cursor, run_async)
+
+
+@mcp.tool(annotations=_destructive("Edit identified native clash results", idempotent=True))
+@_guard
+def navis_clash_update_results(
+    request: native_clash.ResultsPatch | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Preview or apply explicit native result changes. Approval, resolution and propagation to group children require explicit intent."""
+    return native_clash.write(STATE, "clash/update_results", **locals())
+
+
+@mcp.tool(annotations=_destructive("Manage native clash groups", idempotent=True))
+@_guard
+def navis_clash_manage_groups(
+    request: native_clash.GroupRequest | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+    candidates_result_id: engineering_results.ResultId | None = None, candidate_by: native_clash.Grouping | None = None,
+    proximity_radius_m: Annotated[FiniteFloat, Field(gt=0)] | None = None,
+) -> dict[str, Any]:
+    """Preview or apply native group creation, rename, membership changes, merge, split or ungroup within one test."""
+    if candidates_result_id is not None or candidate_by is not None or proximity_radius_m is not None:
+        if not (candidates_result_id and candidate_by and dry_run and request is None and plan_id is None):
+            return engineering_results.invalid("Provide a native query result and candidate basis without a document edit.")
+        return native_clash.suggest_groups(candidates_result_id, candidate_by, proximity_radius_m)
+    return native_clash.write(STATE, "clash/manage_groups", request, dry_run, plan_id, idempotency_key,
+                              expected_document_fingerprint)
+
+
+@mcp.tool(annotations=_destructive("Inspect or enable native clash exclusions", idempotent=True))
+@_guard
+def navis_clash_manage_rules(
+    test_guid: native_clash.Guid | None = None, request: native_clash.RuleRequest | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Inspect one test's native detection exclusions or preview and apply an existing rule's enabled state."""
+    if test_guid:
+        if request or plan_id or not dry_run:
+            return engineering_results.invalid("Use the test GUID by itself to inspect rules.")
+        return native_clash.capture(STATE, "rules", test_guid)
+    return native_clash.write(STATE, "clash/manage_rules", request, dry_run, plan_id, idempotency_key,
+                              expected_document_fingerprint)
+
+
+@mcp.tool(annotations=_read_only("Capture a model revision inventory"))
+@_guard
+def navis_model_capture_snapshot(request: revisions.CaptureRequest, run_async: bool = True) -> dict[str, Any]:
+    """Capture source-scoped identities, hierarchy, bounds, transforms and projected properties as a reusable revision."""
+    return revisions.capture_snapshot(STATE, request, run_async)
+
+
+@mcp.tool(annotations=_read_only("Compare two model revisions"))
+@_guard
+def navis_model_compare_revisions(request: revisions.CompareRequest, run_async: bool = True) -> dict[str, Any]:
+    """Compare live or saved inventories, preserving evidence about source alignment and ambiguous element identity."""
+    return revisions.compare(STATE, request, run_async)
+
+
+@mcp.tool(annotations=_read_only("Query model revision changes"))
+@_guard
+def navis_model_query_changes(
+    result_id: engineering_results.ResultId, filters: revisions.ChangeFilters | None = None,
+    change_id: visual.Name | None = None, limit: engineering_results.PageSize = 50, cursor: str | None = None,
+    publish_result_ref: bool = False,
+) -> dict[str, Any]:
+    """Page filtered model changes or explain one change ID with its before/after evidence."""
+    return revisions.query_changes(STATE, result_id, filters, change_id, limit, cursor, publish_result_ref)
+
+
+@mcp.tool(annotations=_destructive("Manage local engineering quantity profiles"))
+@_guard
+def navis_quantity_manage_profile(
+    request: quantity.ProfileRequest | None = None, dry_run: bool = True,
+    plan_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    offset: Annotated[int, Field(ge=0)] = 0,
+) -> dict[str, Any]:
+    """Read quantity profiles or preview and apply versioned profile creation, updates, duplication, import, export and deletion."""
+    return quantity.manage_profile(request, dry_run, plan_id, limit, offset)
+
+
+@mcp.tool(annotations=_read_only("Calculate a quantity takeoff"))
+@_guard
+def navis_quantity_takeoff(
+    profile_id: engineering_results.ResultId, profile_revision: Annotated[int, Field(ge=1)] | None = None,
+    target: engineering.LiveScope | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Apply a quantity profile to a live model scope and retain grouped totals and element-level contributions."""
+    return quantity.takeoff(STATE, profile_id, profile_revision, target, run_async)
+
+
+@mcp.tool(annotations=_read_only("Query quantity takeoff evidence"))
+@_guard
+def navis_quantity_query(
+    result_id: engineering_results.ResultId, filters: quantity.QuantityFilters | None = None,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None, publish_result_ref: bool = False,
+) -> dict[str, Any]:
+    """Page grouped and individual contributions, missing values and excluded elements."""
+    return quantity.query(STATE, result_id, filters, limit, cursor, publish_result_ref)
+
+
+@mcp.tool(annotations=_read_only("Validate quantity takeoff evidence"))
+@_guard
+def navis_quantity_validate(
+    result_id: engineering_results.ResultId, validation_id: engineering_results.ResultId | None = None,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """Validate a takeoff or page the findings from an existing validation ID."""
+    if validation_id:
+        manifest = engineering_results.STORE.manifest(validation_id, "quantity_validation")
+        if manifest["evidence"]["takeoff_id"] != result_id:
+            return engineering_results.invalid("The validation belongs to a different takeoff.")
+        return engineering_results.STORE.page(validation_id, "quantity_validation", limit, cursor, {}, lambda row: True)
+    return quantity.validate(result_id)
+
+
+@mcp.tool(annotations=_read_only("Compare compatible quantity takeoffs"))
+@_guard
+def navis_quantity_compare(baseline: quantity.TakeoffSource, current: quantity.TakeoffSource) -> dict[str, Any]:
+    """Compare previous and current totals, line items and uniquely matched quantity contributions."""
+    return quantity.compare(baseline, current)
+
+
+@mcp.tool(annotations=_destructive("Export engineering analysis evidence"))
+@_guard
+def navis_analysis_export(
+    result_id: engineering_results.ResultId, path: str, format: engineering_results.ExportFormat = "json",
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Export an engineering result with provenance and evidence to an authorized JSON, CSV or XLSX file."""
+    return engineering_results.export(result_id, path, format, overwrite)
+
+
+@mcp.tool(annotations=_read_only("Inspect the native Quantification workbook"))
+@_guard
+def navis_quantification_workbook(
+    operation: quantity.WorkbookOperation = "summary", row_id: Annotated[int, Field(ge=1, le=2147483647)] | None = None,
+    result_id: engineering_results.ResultId | None = None, cursor: str | None = None,
+    limit: engineering_results.PageSize = 50, run_async: bool = True,
+) -> dict[str, Any]:
+    """Read an initialized native Quantification workbook on verified hosts. Page catalogs and object records or inspect a row's quantities and formulas."""
+    return quantity.workbook(STATE, operation, row_id, result_id, cursor, limit, run_async)
 
 
 def main() -> None:

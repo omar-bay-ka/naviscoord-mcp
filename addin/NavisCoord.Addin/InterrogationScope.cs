@@ -22,8 +22,8 @@ namespace NavisCoord
             string fingerprint, string revision, Action check)
         {
             var scope = request.Has("scope") ? request.Object("scope") : new SectionArguments(new Dictionary<string, object>());
-            Kind = scope.Choice("kind", "current_selection", "current_selection", "paths", "saved_sets", "sources", "result");
-            var location = scope.Choice("location", Kind == "sources" ? "self_and_descendants" : "self",
+            Kind = scope.Choice("kind", "current_selection", "current_selection", "paths", "saved_sets", "sources", "result", "federation");
+            var location = scope.Choice("location", Kind == "sources" || Kind == "federation" ? "self_and_descendants" : "self",
                 "self", "children", "descendants", "self_and_descendants");
             var visibleOnly = scope.Boolean("visible_only", false);
             IEnumerable<(ModelItem Item, string Path)> roots;
@@ -52,6 +52,10 @@ namespace NavisCoord
                 case "sources":
                     scope.Keys(common.Concat(new[] { "model_indices", "source_names" }).ToArray());
                     roots = Sources(doc, scope).Select(item => (item, (string)null));
+                    break;
+                case "federation":
+                    scope.Keys(common);
+                    roots = doc.Models.Select(model => (model.RootItem, (string)null));
                     break;
                 default:
                     scope.Keys(common);

@@ -8,11 +8,12 @@ namespace NavisCoord
     internal sealed class VisualState
     {
         private readonly CameraService _camera;
+        private readonly VisualAppearance _appearance;
         private readonly VisualPlans _plans = new VisualPlans();
         private readonly Dictionary<string, Checkpoint> _snapshots = new Dictionary<string, Checkpoint>();
         private readonly Queue<string> _order = new Queue<string>();
         private static readonly string[] DefaultParts = { "camera", "clipping", "selection", "active_viewpoint" };
-        private static readonly string[] RestoreOrder = { "visibility", "clipping", "camera", "selection" };
+        private static readonly string[] RestoreOrder = { "visibility", "clipping", "camera", "selection", "appearance", "active_viewpoint" };
 
         private sealed class VisibilityEvidence
         {
@@ -46,30 +47,36 @@ namespace NavisCoord
             public Dictionary<string, object> Original, Expected;
         }
 
-        public VisualState(CameraService camera) { _camera = camera; }
+        public VisualState(CameraService camera, VisualAppearance appearance) { _camera = camera; _appearance = appearance; }
 
         public Dictionary<string, object> Observe(string route, Dictionary<string, object> payload,
             Func<Dictionary<string, object>> action)
         {
-            string part;
-            if (route.StartsWith("camera/", StringComparison.Ordinal) || route == "viewpoint/activate") part = "camera";
-            else if (route.StartsWith("section/", StringComparison.Ordinal)) part = "clipping";
-            else if (route.StartsWith("selection/", StringComparison.Ordinal)) part = "selection";
-            else if (route.StartsWith("visibility/", StringComparison.Ordinal)) part = "visibility";
+            string[] parts;
+            if (route == "viewpoint/activate_components") parts = new[] { "camera", "clipping", "active_viewpoint" };
+            else if (route.StartsWith("camera/", StringComparison.Ordinal) || route == "viewpoint/activate")
+                parts = new[] { "camera", "active_viewpoint" };
+            else if (route.StartsWith("section/", StringComparison.Ordinal)) parts = new[] { "clipping" };
+            else if (route.StartsWith("selection/", StringComparison.Ordinal)) parts = new[] { "selection" };
+            else if (route.StartsWith("visibility/", StringComparison.Ordinal)) parts = new[] { "visibility" };
+            else if (route.StartsWith("appearance/", StringComparison.Ordinal)) parts = new[] { "appearance" };
             else return action();
             if (_snapshots.Count == 0 || !RouteContracts.IsMutation(route) || Json.Bool(payload, "dry_run", false)) return action();
-            var tracked = new List<Checkpoint>();
-            object original = null;
+            var tracked = new List<(Checkpoint Checkpoint, string Part, object Before)>();
             try
             {
                 var doc = Router.RequireDocument();
                 var scope = _camera.Scope(doc);
-                var candidates = _snapshots.Values.Where(snapshot => snapshot.Expires > DateTime.UtcNow &&
-                    snapshot.Scope == scope && snapshot.Expected.ContainsKey(part)).ToArray();
-                if (candidates.Length > 0)
+                foreach (var part in parts)
                 {
-                    original = Read(doc, new[] { part }, false)[part];
-                    tracked.AddRange(candidates.Where(snapshot => Same(snapshot.Expected[part], original)));
+                    var candidates = _snapshots.Values.Where(snapshot => snapshot.Expires > DateTime.UtcNow &&
+                        snapshot.Scope == scope && snapshot.Expected.ContainsKey(part)).ToArray();
+                    var common = part != "appearance" && candidates.Length != 0 ? Read(doc, new[] { part }, false)[part] : null;
+                    foreach (var candidate in candidates)
+                    {
+                        var before = common ?? Read(doc, new[] { part }, false, prior: candidate.Original)[part];
+                        if (Same(candidate.Expected[part], before)) tracked.Add((candidate, part, before));
+                    }
                 }
             }
             catch { tracked.Clear(); }
@@ -78,13 +85,14 @@ namespace NavisCoord
             try
             {
                 var doc = Router.RequireDocument();
-                var after = Read(doc, new[] { part }, false)[part];
-                if (original is VisibilityEvidence before && after is VisibilityEvidence visibility &&
-                    before.Hierarchy == visibility.Hierarchy)
-                    _camera.AcknowledgeVerifiedVisibility(doc, tracked[0].Scope);
-                var scope = _camera.Scope(doc);
-                foreach (var checkpoint in tracked.Where(checkpoint => checkpoint.Scope == scope))
-                    checkpoint.Expected[part] = after;
+                foreach (var entry in tracked)
+                {
+                    var after = Read(doc, new[] { entry.Part }, false, prior: entry.Checkpoint.Original)[entry.Part];
+                    if (entry.Before is VisibilityEvidence before && after is VisibilityEvidence visibility &&
+                        before.Hierarchy == visibility.Hierarchy)
+                        _camera.AcknowledgeVerifiedVisibility(doc, entry.Checkpoint.Scope);
+                    if (entry.Checkpoint.Scope == _camera.Scope(doc)) entry.Checkpoint.Expected[entry.Part] = after;
+                }
             }
             catch { /* A checkpoint with old evidence will refuse a later conflicted restore. */ }
             return result;
@@ -96,15 +104,18 @@ namespace NavisCoord
             {
                 var doc = Router.RequireDocument();
                 var args = new SectionArguments(payload);
-                args.Keys("components", "expected_document_fingerprint");
+                args.Keys("components", "expected_document_fingerprint", "appearance_target");
                 var scope = _camera.Scope(doc);
                 var fingerprint = DocumentContext.Fingerprint(doc);
                 if (!DocumentFingerprint.Matches(args.Text("expected_document_fingerprint", ""), fingerprint))
                     throw new SectionException("document_changed", "The active document changed.");
                 var parts = Components(args, DefaultParts);
                 var available = parts.Where(part => part == "camera" || part == "selection" || part == "visibility" ||
+                    part == "appearance" && args.Has("appearance_target") ||
+                    part == "active_viewpoint" && args.Has("components") &&
+                        SafeAssociation(doc.SavedViewpoints.CurrentSavedViewpoint) ||
                     part == "clipping" && (bool)SectionService.Describe()["core"]).ToArray();
-                var data = Read(doc, available, true, ModelQueryService.Budget(job));
+                var data = Read(doc, available, true, ModelQueryService.Budget(job), appearanceTarget: args.Raw("appearance_target"));
                 var id = Guid.NewGuid().ToString("N");
                 var checkpoint = new Checkpoint { Scope = scope, Original = data, Expires = DateTime.UtcNow.AddMinutes(30) };
                 if (data.TryGetValue("camera_snapshot_id", out var camera))
@@ -149,7 +160,7 @@ namespace NavisCoord
                 if (parts.Any(part => !snapshot.Original.ContainsKey(part)))
                     throw new SectionException("unsupported_visual_attribute", "Some requested components were not restorable at capture.");
                 var check = ModelQueryService.Budget(job);
-                var current = Read(doc, parts, !dryRun, check);
+                var current = Read(doc, parts, !dryRun, check, snapshot.Original);
                 if (parts.Any(part => !Same(current[part], snapshot.Expected[part])))
                     throw new SectionException("visual_state_conflict", "An inspected component changed outside the verified MCP operation sequence.");
                 var changed = parts.Where(part => !Same(current[part], snapshot.Original[part])).ToArray();
@@ -173,7 +184,7 @@ namespace NavisCoord
                         applied.Add(part);
                         Apply(doc, fingerprint, scope, part, snapshot.Original[part], snapshot.CameraSnapshot);
                     }
-                    verify = Read(doc, parts, false);
+                    verify = Read(doc, parts, false, prior: snapshot.Original);
                     if (parts.Any(part => !Same(verify[part], snapshot.Original[part])))
                         throw new SectionException("visual_verification_failed", "One or more working-state components did not verify.");
                 }
@@ -186,7 +197,7 @@ namespace NavisCoord
                         {
                             if (_camera.Scope(Router.RequireDocument()) != scope) throw new InvalidOperationException("View changed.");
                             Apply(doc, fingerprint, scope, part, current[part], Json.Str(current, "camera_snapshot_id"));
-                            if (!Same(Read(doc, new[] { part }, false)[part], current[part])) residual.Add(part);
+                            if (!Same(Read(doc, new[] { part }, false, prior: snapshot.Original)[part], current[part])) residual.Add(part);
                         }
                         catch { residual.Add(part); }
                     }
@@ -209,7 +220,8 @@ namespace NavisCoord
             catch (SectionException ex) { return WriteHandlers.Refusal(route, ex.Code, fingerprint, ex.Message); }
         }
 
-        private Dictionary<string, object> Read(Document doc, string[] parts, bool captureCamera, Action check = null)
+        private Dictionary<string, object> Read(Document doc, string[] parts, bool captureCamera, Action check = null,
+            Dictionary<string, object> prior = null, object appearanceTarget = null)
         {
             check = check ?? ModelQueryService.Budget();
             var observed = new Dictionary<string, object>();
@@ -226,6 +238,13 @@ namespace NavisCoord
                     case "clipping": observed[part] = doc.ActiveView.GetClippingPlanes(); break;
                     case "visibility":
                         observed[part] = new VisibilityEvidence(ModelQueryService.CreateModel(doc, check), check);
+                        break;
+                    case "appearance":
+                        var material = prior == null ? null : (VisualAppearance.Checkpoint)prior["appearance"];
+                        observed[part] = _appearance.CaptureCheckpoint(doc, appearanceTarget, material, check);
+                        break;
+                    case "active_viewpoint":
+                        observed[part] = doc.SavedViewpoints.CurrentSavedViewpoint?.Guid.ToString("D") ?? "";
                         break;
                     case "selection":
                         var selected = doc.CurrentSelection.SelectedItems;
@@ -278,6 +297,57 @@ namespace NavisCoord
                         doc.CurrentSelection.CopyFrom(collection);
                     }
                     break;
+                case "appearance":
+                    _appearance.ApplyCheckpoint(doc, (VisualAppearance.Checkpoint)value);
+                    break;
+                case "active_viewpoint":
+                    RestoreAssociation(doc, (string)value);
+                    break;
+            }
+        }
+
+        private static bool SafeAssociation(SavedItem item) => item == null || item is SavedViewpoint saved &&
+            saved.Guid != Guid.Empty && !saved.ContainsAppearanceOverrides && !saved.ContainsVisibilityOverrides &&
+            VisualViewpoints.RedlineCount(saved) == 0;
+
+        private static void RestoreAssociation(Document doc, string id)
+        {
+            var saved = doc.SavedViewpoints;
+            var previous = saved.CurrentSavedViewpoint;
+            var desired = id.Length == 0 ? null : saved.ResolveGuid(Guid.Parse(id));
+            if (id.Length != 0 && desired == null || !SafeAssociation(desired) || !SafeAssociation(previous))
+                throw new SectionException("unsupported_visual_attribute", "Association restore requires static viewpoints without overrides or redlines.");
+            using (var working = doc.ActiveView.CreateViewpointCopy())
+            {
+                if (desired is SavedViewpoint destination)
+                    using (var target = destination.Viewpoint)
+                        if (!CameraService.SameComponents(doc, working, target))
+                            throw new SectionException("unsupported_visual_attribute", "Restore the matching saved camera, clipping and display first.");
+                var redlines = doc.ActiveView.GetRedlines();
+                var clipping = doc.ActiveView.GetClippingPlanes();
+                var selection = SelectionService.Paths(doc.CurrentSelection.SelectedItems, doc);
+                try
+                {
+                    saved.CurrentSavedViewpoint = desired;
+                    using (var live = doc.ActiveView.CreateViewpointCopy())
+                        if (!Equals(saved.CurrentSavedViewpoint, desired) || !CameraService.SameComponents(doc, live, working) ||
+                            doc.ActiveView.GetClippingPlanes() != clipping || doc.ActiveView.GetRedlines() != redlines ||
+                            !selection.SequenceEqual(SelectionService.Paths(doc.CurrentSelection.SelectedItems, doc)))
+                            throw new InvalidOperationException("Reassociation changed unrelated view attributes or selection.");
+                }
+                catch
+                {
+                    saved.CurrentSavedViewpoint = previous;
+                    doc.CurrentViewpoint.CopyFrom(working);
+                    if (doc.ActiveView.GetClippingPlanes() != clipping) doc.ActiveView.SetClippingPlanes(clipping);
+                    if (doc.ActiveView.GetRedlines() != redlines) doc.ActiveView.SetRedlines(redlines);
+                    using (var items = new ModelItemCollection())
+                    {
+                        foreach (var path in selection) items.Add(NavisContext.Resolve(doc, path));
+                        doc.CurrentSelection.CopyFrom(items);
+                    }
+                    throw new SectionException("viewpoint_association_unverified", "The host did not preserve the existing working view during association.");
+                }
             }
         }
 
@@ -293,6 +363,7 @@ namespace NavisCoord
         private static bool Same(object left, object right)
             => CanonicalPayload.Hash(Signature(left)) == CanonicalPayload.Hash(Signature(right));
 
-        private static object Signature(object value) => value is VisibilityEvidence visibility ? visibility.Signature : value;
+        private static object Signature(object value) => value is VisibilityEvidence visibility ? visibility.Signature :
+            value is VisualAppearance.Checkpoint appearance ? appearance.Signature : value;
     }
 }

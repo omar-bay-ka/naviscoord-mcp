@@ -425,6 +425,61 @@ namespace NavisCoord
             catch { view.Dispose(); throw; }
         }
 
+        internal static readonly string[] ViewpointComponents = { "camera", "projection", "sectioning", "display" };
+
+        internal static void CopyComponents(Document doc, Viewpoint target, Viewpoint source, string[] components)
+        {
+            var scale = VisualTargets.MetreScale(doc);
+            var wanted = new Camera(source, scale);
+            var retained = new Camera(target, scale);
+            if (components.Contains("camera"))
+            {
+                retained.Position = wanted.Position;
+                retained.Quaternion = wanted.Quaternion;
+                retained.Focal = wanted.Focal ?? retained.Focal;
+            }
+            if (components.Contains("projection"))
+            {
+                retained.Projection = wanted.Projection;
+                retained.Height = wanted.Height;
+                retained.Aspect = wanted.Aspect;
+                retained.ImageFit = wanted.ImageFit;
+                retained.RightOffset = wanted.RightOffset;
+                retained.UpOffset = wanted.UpOffset;
+                retained.HorizontalScale = wanted.HorizontalScale;
+            }
+            if (components.Contains("camera") || components.Contains("projection")) retained.Apply(target, scale);
+            if (components.Contains("sectioning"))
+            {
+                using (var clip = source.ClipPlanes) target.ClipPlanes = clip;
+            }
+            if (components.Contains("display"))
+            {
+                if (source.HasRenderStyle) target.RenderStyle = source.RenderStyle;
+                if (source.HasLighting) target.Lighting = source.Lighting;
+            }
+        }
+
+        internal static object ComponentEvidence(Document doc, Viewpoint view)
+        {
+            using (var clipping = view.ClipPlanes)
+            {
+                return new object[] { Evidence(doc, view), view.HasRenderStyle ? view.RenderStyle.ToString() : null,
+                    view.HasLighting ? view.Lighting.ToString() : null, clipping?.Enabled, clipping?.Mode.ToString() };
+            }
+        }
+
+        internal static bool SameComponents(Document doc, Viewpoint a, Viewpoint b)
+        {
+            var scale = VisualTargets.MetreScale(doc);
+            using (var x = a.ClipPlanes)
+            using (var y = b.ClipPlanes)
+                return new Camera(a, scale).Equivalent(new Camera(b, scale)) &&
+                    a.HasRenderStyle == b.HasRenderStyle && (!a.HasRenderStyle || a.RenderStyle == b.RenderStyle) &&
+                    a.HasLighting == b.HasLighting && (!a.HasLighting || a.Lighting == b.Lighting) &&
+                    (x == null ? y == null : y != null && x.ValueEquals(y));
+        }
+
         internal Dictionary<string, object> ActivateCamera(Document doc, Viewpoint source, bool preserveWorking)
         {
             Bind(doc);

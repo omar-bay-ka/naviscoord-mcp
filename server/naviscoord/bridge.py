@@ -312,12 +312,13 @@ class Bridge:
         inner = body_payload.get("payload", body_payload) if route == "job/submit" else body_payload
         readonly = os.environ.get("NAVISCOORD_READ_ONLY", "").lower() in {"1", "true", "yes"}
         write_routes = derived_routes | {"sets/build", "sets/build_search", "sets/create", "sets/update", "sets/organize",
-            "sets/delete", "clash/matrix", "clash/run",
+            "sets/delete", "clash/matrix", "clash/run", "clash/manage_test", "clash/update_results",
+            "clash/manage_groups", "clash/manage_rules",
             "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
             "document/close", "application/exit", "selection/change"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
-        read_jobs = {"workflow/audit_models", "clash/export", "section/query_items", "visibility/get_state",
+        read_jobs = {"workflow/audit_models", "clash/export", "clash/native", "engineering/workbook", "section/query_items", "visibility/get_state",
                      "model/search_items", "model/interrogate", "model/spatial", "sets/evaluate"}
         section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
         is_section_write = operation.startswith("section/") and operation not in section_reads
@@ -667,6 +668,19 @@ class Bridge:
 
     def list_tests(self) -> dict[str, Any]:
         return self.call("clash/tests")
+
+    def engineering_points(self, session: SessionInfo, fingerprint: str, endpoints: list[str]) -> dict[str, Any]:
+        self.require("engineering/points", session=session)
+        return self.call("engineering/points", {"expected_document_fingerprint": fingerprint, "endpoints": endpoints},
+                         mutating=False, session=session)
+
+    def publish_engineering_items(self, session: SessionInfo, capture: dict, paths: list[str]) -> dict[str, Any]:
+        self.require("engineering/publish_items", session=session)
+        return self.call("engineering/publish_items", {
+            "expected_document_fingerprint": capture["document_fingerprint"],
+            "expected_model_revision": capture["model_revision"],
+            "path_ids": paths,
+        }, mutating=False, session=session)
 
     def analysis_state(self) -> dict[str, Any]:
         return self.call("analysis/revision")

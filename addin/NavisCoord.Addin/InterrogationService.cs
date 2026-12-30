@@ -13,7 +13,7 @@ namespace NavisCoord
         internal const string Route = "model/interrogate";
         private const int PageBytes = 256 * 1024;
         private const int CacheBytes = 24 * 1024 * 1024;
-        internal static readonly string[] Operations = { "details", "properties", "schema", "hierarchy", "bounds", "table", "statistics", "compare", "links" };
+        internal static readonly string[] Operations = { "details", "properties", "schema", "hierarchy", "bounds", "table", "statistics", "compare", "links", "engineering_inventory" };
 
         private sealed class Capture
         {
@@ -118,7 +118,7 @@ namespace NavisCoord
                 throw SectionArguments.Invalid("scope", "an explicit scope");
             if ((operation == "table" || operation == "statistics") && !request.Has("granularity"))
                 throw SectionArguments.Invalid("granularity", "an explicit object granularity");
-            if (request.Has("columns") && !new[] { "table", "statistics", "compare" }.Contains(operation))
+            if (request.Has("columns") && !new[] { "table", "statistics", "compare", "engineering_inventory" }.Contains(operation))
                 throw SectionArguments.Invalid("columns", "a table, statistics or comparison operation");
             var columns = InterrogationProperties.Columns(request, "columns", true);
             if (operation == "properties" || operation == "schema")
@@ -167,7 +167,7 @@ namespace NavisCoord
                 var projected = new InterrogationProperties(options, columns);
                 var mappings = operation == "details" ? InterrogationItems.Mappings(options) : Array.Empty<InterrogationProperties.Column>();
                 var selected = operation == "details" ? new HashSet<ModelItem>(doc.CurrentSelection.SelectedItems) : null;
-                var upNative = operation == "bounds" ? doc.UpVector : null;
+                var upNative = operation == "bounds" || operation == "engineering_inventory" ? doc.UpVector : null;
                 var direction = upNative == null ? default : new SectionVector(upNative.X, upNative.Y, upNative.Z);
                 var up = direction.IsFinite && direction.MaxAbs > 0 ? direction.Unit() : (SectionVector?)null;
                 if (operation == "bounds")
@@ -175,6 +175,13 @@ namespace NavisCoord
                     capture.Up = up;
                     capture.Meta["coordinates"] = SectionService.Context(doc);
                     capture.Meta["include_hidden"] = options.Boolean("include_hidden", true);
+                }
+                if (operation == "engineering_inventory")
+                {
+                    capture.Up = up;
+                    capture.Meta["coordinates"] = SectionService.Context(doc);
+                    capture.Meta["metres_per_document_unit"] = UnitConversion.ScaleFactor(doc.Units, Units.Meters);
+                    capture.Meta["source_models"] = doc.Models.Select(EngineeringCapture.Source).ToArray();
                 }
                 var boxes = new List<SectionBounds>();
                 var hierarchyLimit = operation == "hierarchy" ? options.Int("max_nodes", 1, 10000, 500) : 0;
@@ -211,6 +218,13 @@ namespace NavisCoord
                             case "bounds":
                                 var bounds = GetBounds(doc, pair.Value, pair.Key, options);
                                 AddBounds(capture, boxes, bounds.Box, bounds.Row);
+                                break;
+                            case "engineering_inventory":
+                                var engineering = EngineeringCapture.Item(doc, pair.Value, pair.Key, projected, columns,
+                                    options.Choice("ancestor_mode", "direct", "direct", "nearest"), capture.Up, check);
+                                if (options.Boolean("include_primitives", false))
+                                    engineering["geometry"] = EngineeringPrimitives.Capture(doc, pair.Value, pair.Key, check);
+                                Add(capture, engineering);
                                 break;
                             default:
                                 var captured = projected.Read(doc, pair.Value, pair.Key, check);
@@ -289,6 +303,7 @@ namespace NavisCoord
                     "include_spatial_inference", "grid_system_id"); break;
                 case "hierarchy": options.Keys("relationships", "max_depth", "max_nodes"); break;
                 case "bounds": options.Keys("include_hidden", "mode"); break;
+                case "engineering_inventory": options.Keys(property.Concat(new[] { "include_primitives" }).ToArray()); break;
                 case "links": options.Keys(property.Concat(new[] { "reference_properties" }).ToArray()); break;
                 case "properties": options.Keys(property.Concat(new[] { "categories", "properties" }).ToArray()); break;
                 case "schema": options.Keys(property.Concat(new[] { "categories", "properties", "sample_size", "samples_per_property" }).ToArray()); break;
@@ -604,6 +619,7 @@ namespace NavisCoord
                 ["operation"] = captured.Operation, ["target_id"] = captured.Target,
                 ["document_fingerprint"] = captured.Fingerprint, ["model_revision"] = captured.Revision,
                 ["scope"] = captured.Kind, ["granularity"] = captured.Granularity, ["scope_candidate_count"] = captured.Requested,
+                ["selection_revision"] = captured.Selection, ["sets_revision"] = captured.Sets,
                 ["resolved_count"] = captured.Resolved, ["inspected_count"] = captured.Inspected,
                 ["duplicate_count"] = captured.Duplicate, ["unmapped_count"] = captured.Unmapped,
                 ["sampled"] = captured.Sampled, ["exhaustive"] = complete && !captured.Sampled,

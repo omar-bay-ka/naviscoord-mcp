@@ -57,21 +57,8 @@ namespace NavisCoord
             row["explicitly_selected"] = selected.Contains(item);
             row["direct_hidden"] = LiveModelTargets.Hidden(doc, item);
             row["effective_hidden"] = InterrogationScope.Hidden(doc, item, check);
-            var identityBindings = new[]
-            {
-                Identity("revit_element_id", PropertyCategoryNames.RevitElementId, DataPropertyNames.RevitElementIdValue),
-                Identity("autocad_handle", PropertyCategoryNames.AutoCadEntityHandle, DataPropertyNames.AutoCadEntityHandleValue)
-            }.Concat(mappings.Where(column => IdentifierFields.Contains(column.Key))).ToArray();
-            var ids = new InterrogationProperties(new SectionArguments(new Dictionary<string, object> { ["include_internal"] = true }),
-                identityBindings).Read(doc, item, path, check);
-            row["source_identifiers"] = identityBindings.SelectMany(binding => ids.Observations
-                .Where(value => value.Status == "available" && InterrogationProperties.Matches(binding, value))
-                .Select(value => new Dictionary<string, object>
-                {
-                    ["kind"] = binding.Key, ["value"] = value.Raw, ["value_type"] = value.Type,
-                    ["definition"] = value.Definition(), ["source_path_id"] = value.Path, ["model_index"] = index
-                })).ToArray();
-            row["identifier_status"] = ids.UnreadableDepths.Count == 0 ? "checked" : "access_error";
+            row["source_identifiers"] = SourceIdentifiers(doc, item, path, mappings, check, out var identifierStatus);
+            row["identifier_status"] = identifierStatus;
             try
             {
                 row["property_categories"] = item.GetUserFilteredPropertyCategories().Take(65).Select(category =>
@@ -143,6 +130,27 @@ namespace NavisCoord
             }
             row["engineering_context"] = context;
             return row;
+        }
+
+        internal static Dictionary<string, object>[] SourceIdentifiers(Document doc, ModelItem item, string path,
+            InterrogationProperties.Column[] mappings, Action check, out string status)
+        {
+            var index = NavisContext.ModelIndexFromPath(path);
+            var bindings = new[]
+            {
+                Identity("revit_element_id", PropertyCategoryNames.RevitElementId, DataPropertyNames.RevitElementIdValue),
+                Identity("autocad_handle", PropertyCategoryNames.AutoCadEntityHandle, DataPropertyNames.AutoCadEntityHandleValue)
+            }.Concat(mappings.Where(column => IdentifierFields.Contains(column.Key))).ToArray();
+            var ids = new InterrogationProperties(new SectionArguments(new Dictionary<string, object> { ["include_internal"] = true }),
+                bindings).Read(doc, item, path, check);
+            status = ids.UnreadableDepths.Count == 0 ? "checked" : "access_error";
+            return bindings.SelectMany(binding => ids.Observations
+                .Where(value => value.Status == "available" && InterrogationProperties.Matches(binding, value))
+                .Select(value => new Dictionary<string, object>
+                {
+                    ["kind"] = binding.Key, ["value"] = value.Raw, ["value_type"] = value.Type,
+                    ["definition"] = value.Definition(), ["source_path_id"] = value.Path, ["model_index"] = index
+                })).ToArray();
         }
 
         private static InterrogationProperties.Column Identity(string kind, string category, string property) =>

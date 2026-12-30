@@ -227,6 +227,9 @@ namespace NavisCoord
             // wrapper enumerated across that rebuild is a dangling native
             // pointer. These wait rather than read a tree in motion.
             Read(table, "clash/tests", ReadClass.IncompatibleWithMutation);
+            Read(table, "clash/native", ReadClass.IncompatibleWithMutation);
+            table["clash/native"].SupportsJob = true;
+            table["clash/native"].Cancellable = true;
             Read(table, "clash/export", ReadClass.IncompatibleWithMutation);
             // The one read long enough to need a job: a minute on a real
             // federation, which is the MCP client's whole timeout. It walks
@@ -245,6 +248,8 @@ namespace NavisCoord
             Read(table, "viewpoint/manifest", ReadClass.IncompatibleWithMutation);
             Mutation(table, "viewpoint/activate", VerificationSources.CameraReread, persistent: false, idempotency: false);
             Mutation(table, "viewpoint/create", VerificationSources.SavedViewpointReread, dryRun: true);
+            Mutation(table, "viewpoint/update", VerificationSources.SavedViewpointReread, dryRun: true);
+            Mutation(table, "viewpoint/activate_components", VerificationSources.WorkingViewReread, persistent: false, dryRun: true);
             Mutation(table, "viewpoint/organize", VerificationSources.SavedViewpointReread, dryRun: true);
             Read(table, "appearance/get_state", ReadClass.IncompatibleWithMutation);
             Mutation(table, "appearance/apply", VerificationSources.AppearanceOverrideReread, job: true, dryRun: true);
@@ -263,6 +268,12 @@ namespace NavisCoord
             table["model/search_items"].SupportsJob = true;
             table["model/search_items"].Cancellable = true;
             Read(table, "model/interrogate", ReadClass.IncompatibleWithMutation);
+            Read(table, "engineering/points", ReadClass.IncompatibleWithMutation);
+            Read(table, "engineering/inspection_image", ReadClass.IncompatibleWithMutation);
+            Read(table, "engineering/publish_items", ReadClass.IncompatibleWithMutation);
+            Read(table, "engineering/workbook", ReadClass.IncompatibleWithMutation);
+            table["engineering/workbook"].SupportsJob = true;
+            table["engineering/workbook"].Cancellable = true;
             table["model/interrogate"].SupportsJob = true;
             table["model/interrogate"].Cancellable = true;
             table["visibility/get_state"].SupportsJob = true;
@@ -279,6 +290,8 @@ namespace NavisCoord
             Mutation(table, "clash/run", VerificationSources.ClashTestStatusReread, job: true);
             Mutation(table, "clash/group", VerificationSources.GroupMembershipReread, job: true, dryRun: true);
             Mutation(table, "clash/status", VerificationSources.ResultStatusReread, dryRun: true);
+            foreach (var route in new[] { "clash/manage_test", "clash/update_results", "clash/manage_groups", "clash/manage_rules" })
+                Mutation(table, route, VerificationSources.DocumentReread, dryRun: true);
             Mutation(table, "clash/apply_rules", VerificationSources.ResultStatusReread, job: true, dryRun: true);
             Mutation(table, "viewpoints/save", VerificationSources.SavedViewpointReread);
 

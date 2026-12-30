@@ -192,6 +192,15 @@ class PoseView(Contract):
     pose: Pose
 
 
+ViewpointComponent = Literal["camera", "projection", "sectioning", "display", "visibility", "appearance"]
+
+
+class ViewpointUpdate(Contract):
+    ref: ViewpointRef
+    source: Annotated[CurrentView | PoseView, Field(discriminator="kind")]
+    components: Annotated[list[ViewpointComponent], Field(min_length=1, max_length=6)]
+
+
 class FitView(Contract):
     kind: Literal["fit"]
     fit: Fit
