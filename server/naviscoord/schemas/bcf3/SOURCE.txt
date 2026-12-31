@@ -1,0 +1,4 @@
+buildingSMART BCF XML 3.0 schemas
+Source commit bc48611d0d7a1587f028a2b69677a1aafd5cd0a8 on release_3_0
+https://github.com/buildingSMART/BCF-XML/tree/bc48611d0d7a1587f028a2b69677a1aafd5cd0a8/Schemas
+The schemas are distributed unchanged under the accompanying license.

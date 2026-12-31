@@ -13,6 +13,8 @@ namespace NavisCoord
         internal static readonly string[] WriteRoutes = { "clash/manage_test", "clash/update_results", "clash/manage_groups", "clash/manage_rules" };
         private readonly ModelQueryService _queries;
         private readonly VisualPlans _plans = new VisualPlans();
+        private readonly Dictionary<string, (DateTime? LastRun, string ModelRevision, string Definition)> _editedRules =
+            new Dictionary<string, (DateTime?, string, string)>();
 
         internal NativeClashService(ModelQueryService queries) { _queries = queries; }
 
@@ -130,7 +132,7 @@ namespace NavisCoord
                 counts[status] = counts.TryGetValue(status, out var count) ? count + 1 : 1;
             }
             var context = new SpatialService.QueryContext(_queries, new SectionArguments(new Dictionary<string, object>()), null, check);
-            return new Dictionary<string, object>
+            var row = new Dictionary<string, object>
             {
                 ["kind"] = "test", ["name"] = test.DisplayName, ["guid"] = GuidValue(test),
                 ["folder_path"] = ParentNames(test, doc.GetClash().TestsData.Value.TestsRoot),
@@ -142,7 +144,21 @@ namespace NavisCoord
                 ["selection_b"] = DescribeSelection(doc, test.SelectionB, context), ["rules"] = DescribeRules(test),
                 ["priority"] = Member(test, "Priority"), ["default_assignee"] = AssigneeName(Member(test, "DefaultAssignee"))
             };
+            if (_editedRules.TryGetValue(RuleTrackingKey(doc, test), out var changed))
+            {
+                var verifiedRun = test.Status.ToString() == "Complete" && test.LastRun.HasValue &&
+                    test.LastRun != changed.LastRun && changed.ModelRevision == _queries.Revision.Current(doc) &&
+                    changed.Definition == Definition(row);
+                row["freshness"] = verifiedRun ? "rerun_after_rule_edit_verified" : "stale_after_rule_edit";
+            }
+            return row;
         }
+
+        private static string RuleTrackingKey(Document doc, ClashTest test) =>
+            DocumentContext.Fingerprint(doc) + "/" + test.Guid.ToString("D");
+
+        private static string Definition(Dictionary<string, object> row) =>
+            CanonicalPayload.Hash(new[] { row["type"], row["tolerance_m"], row["selection_a"], row["selection_b"], row["rules"] });
 
         private static object DescribeSelection(Document doc, ClashSelection side, SpatialService.QueryContext context)
         {
@@ -180,6 +196,7 @@ namespace NavisCoord
             new Dictionary<string, object>
             {
                 ["index"] = index, ["name"] = rule.DisplayName, ["enabled"] = rule.IsEnabled,
+                ["rule_ref"] = CanonicalPayload.Hash(new object[] { test.Guid.ToString("D"), index, rule.DisplayName, rule.GetType().FullName }),
                 ["implemented"] = rule.IsImplemented, ["all_parameters_set"] = rule.AllParamsAreSet,
                 ["parameter_editing_supported"] = false,
             }).ToArray();
@@ -201,8 +218,7 @@ namespace NavisCoord
         private static string AssigneeName(object assignee) => assignee as string ?? Member(assignee, "DisplayName") as string;
 
         private static object[] Comments(CommentCollection collection) => collection.Select(comment => (object)
-            new Dictionary<string, object> { ["body"] = comment.Body, ["author"] = comment.Author,
-                ["status"] = comment.Status.ToString(), ["created_at"] = comment.CreationDate.ToString("o", CultureInfo.InvariantCulture) }).ToArray();
+            ReviewService.CommentRow(comment)).ToArray();
 
         private static Dictionary<string, object> DescribeResult(Document doc, ClashTest test, SavedItem item, double scale,
             NodePropertyCache<ModelItem> cache, DisciplineVocabulary vocabulary)
@@ -258,7 +274,7 @@ namespace NavisCoord
                 var operations = SectionArguments.Object(raw, "request");
                 var revision = new[] { AnalysisRevision.Current(doc), _queries.Revision.Current(doc) };
                 var operation = route == "clash/manage_test" ? TestPlan(doc, data, operations) :
-                    route == "clash/update_results" ? ResultPlan(data, operations, raw) :
+                    route == "clash/update_results" ? ResultPlan(doc, data, operations, raw) :
                     route == "clash/manage_groups" ? GroupPlan(data, operations) : RulePlan(doc, data, operations);
                 object evidence = new object[] { revision, operation.Preview };
                 var info = operation.Preview;
@@ -487,7 +503,7 @@ namespace NavisCoord
                 new HashSet<string>(live.Selection.ExplicitSelection.Select(item => NavisContext.PathId(doc, item))).SetEquals(input.Explicit);
         }
 
-        private static Plan ResultPlan(DocumentClashTests data, SectionArguments args, object patch)
+        private static Plan ResultPlan(Document doc, DocumentClashTests data, SectionArguments args, object patch)
         {
             args.Keys("result_guids", "status", "name", "description", "comment", "priority", "assignee",
                 "unassign", "apply_to_group_children", "confirm_disposition");
@@ -544,7 +560,8 @@ namespace NavisCoord
                                 using (var comments = new CommentCollection())
                                 {
                                     foreach (var comment in Live().Comments) comments.Add(comment);
-                                    comments.Add(new Comment(args.Text("comment"), CommentStatus.New));
+                                    using (var comment = doc.CreateCommentWithUniqueId(args.Text("comment"), CommentStatus.New))
+                                        comments.Add(comment);
                                     data.TestsEditResultComments(Live(), comments);
                                 }
                             }
@@ -590,28 +607,46 @@ namespace NavisCoord
 
         private Plan RulePlan(Document doc, DocumentClashTests data, SectionArguments args)
         {
-            args.Keys("test_guid", "rule_index", "enabled");
+            args.Keys("test_guid", "rule_index", "enabled", "expected_rule_ref");
             var test = ReadRef<ClashTest>(data, args.Text("test_guid"));
             var id = test.Guid;
             var index = args.Int("rule_index", 0, Math.Max(0, test.IgnoreRules.Count - 1));
             if (index >= test.IgnoreRules.Count || !test.IgnoreRules[index].IsImplemented)
                 throw new SectionException("unsupported_clash_rule", "The selected native rule is unavailable or unimplemented.");
+            var previous = test.LastRun;
+            var ruleRef = Json.Str((Dictionary<string, object>)DescribeRules(test)[index], "rule_ref");
+            if (args.Has("expected_rule_ref") && args.Text("expected_rule_ref") != ruleRef)
+                throw new SectionException("clash_rule_changed", "The native exclusion identity changed.");
             var enabled = args.Boolean("enabled", false);
+            var alreadyEnabled = test.IgnoreRules[index].IsEnabled == enabled;
             return new Plan
             {
                 Preview = new Dictionary<string, object> { ["test_guid"] = id.ToString("D"), ["rule_index"] = index,
                     ["rule_name"] = test.IgnoreRules[index].DisplayName, ["previous_enabled"] = test.IgnoreRules[index].IsEnabled,
-                    ["enabled"] = enabled, ["result_freshness_may_change"] = true },
+                    ["rule_ref"] = ruleRef, ["enabled"] = enabled, ["result_freshness_may_change"] = !alreadyEnabled,
+                    ["native_operations"] = new[] { "inspect", "toggle" } },
                 Apply = reply =>
                 {
-                    using (var copy = (ClashTest)test.CreateCopyWithoutChildren())
+                    if (!alreadyEnabled)
                     {
-                        copy.IgnoreRules[index].IsEnabled = enabled;
-                        data.TestsEditTestFromCopy(test, copy);
+                        using (var copy = (ClashTest)test.CreateCopyWithoutChildren())
+                        {
+                            copy.IgnoreRules[index].IsEnabled = enabled;
+                            data.TestsEditTestFromCopy(test, copy);
+                        }
                     }
                     var live = data.ResolveGuid(id) as ClashTest;
-                    reply["test_after"] = live == null ? null : DescribeTest(doc, live, NavisContext.MetreScale(doc), ModelQueryService.Budget());
-                    return live != null && live.IgnoreRules.Count > index && live.IgnoreRules[index].IsEnabled == enabled ? 1 : 0;
+                    if (live == null) return 0;
+                    var verified = live.IgnoreRules.Count > index && live.IgnoreRules[index].IsEnabled == enabled;
+                    var observed = DescribeTest(doc, live, NavisContext.MetreScale(doc), ModelQueryService.Budget());
+                    if (verified && !alreadyEnabled)
+                    {
+                        if (_editedRules.Count >= 512) _editedRules.Remove(_editedRules.Keys.First());
+                        _editedRules[RuleTrackingKey(doc, live)] = (previous, _queries.Revision.Current(doc), Definition(observed));
+                        observed["freshness"] = "stale_after_rule_edit";
+                    }
+                    reply["test_after"] = observed;
+                    return verified ? 1 : 0;
                 }
             };
         }

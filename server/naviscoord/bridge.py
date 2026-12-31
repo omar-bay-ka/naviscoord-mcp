@@ -316,10 +316,10 @@ class Bridge:
             "clash/manage_groups", "clash/manage_rules",
             "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
-            "document/close", "application/exit", "selection/change"}
+            "document/close", "application/exit", "selection/change", "review/edit_comments", "review/approval_propose"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
         read_jobs = {"workflow/audit_models", "clash/export", "clash/native", "engineering/workbook", "section/query_items", "visibility/get_state",
-                     "model/search_items", "model/interrogate", "model/spatial", "sets/evaluate"}
+                     "model/search_items", "model/interrogate", "model/spatial", "sets/evaluate", "review/comments"}
         section_reads = {"section/get_state", "section/list_references", "section/query_items", "section/capture_image"}
         is_section_write = operation.startswith("section/") and operation not in section_reads
         is_visibility_write = operation.startswith("visibility/") and operation != "visibility/get_state"
@@ -668,6 +668,16 @@ class Bridge:
 
     def list_tests(self) -> dict[str, Any]:
         return self.call("clash/tests")
+
+    def review_approval(self, session: SessionInfo, payload: dict[str, Any], *, stage: bool) -> dict[str, Any]:
+        route = "review/approval_propose" if stage else "review/approval_read"
+        self.require(route, since="the engineering review add-in", session=session)
+        return self.call(route, payload, session=session, mutating=stage)
+
+    def review_capture_image(self, session: SessionInfo, payload: dict[str, Any]) -> dict[str, Any]:
+        route = "review/capture_image"
+        self.require(route, since="the engineering review add-in", session=session)
+        return self.call(route, payload, session=session, mutating=False)
 
     def engineering_points(self, session: SessionInfo, fingerprint: str, endpoints: list[str]) -> dict[str, Any]:
         self.require("engineering/points", session=session)

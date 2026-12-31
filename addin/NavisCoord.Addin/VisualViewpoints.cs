@@ -105,7 +105,7 @@ namespace NavisCoord
                 throw new SectionException("unsupported_visual_attribute", "This host profile supports camera, projection, sectioning and display.");
             var id = saved.Guid;
             if (update && (id == Guid.Empty || Equals(doc.SavedViewpoints.CurrentSavedViewpoint, saved) ||
-                saved.ContainsAppearanceOverrides || saved.ContainsVisibilityOverrides || RedlineCount(saved) > 0))
+                saved.ContainsAppearanceOverrides || saved.ContainsVisibilityOverrides || RedlineCount(saved) != 0))
                 throw new SectionException("unsupported_viewpoint_update",
                     "An identity-preserving update is available for inactive viewpoints with a GUID and no native overrides or redlines.");
             using (var current = update ? saved.Viewpoint : doc.ActiveView.CreateViewpointCopy())
@@ -151,9 +151,17 @@ namespace NavisCoord
             }
         }
 
-        internal static int RedlineCount(SavedViewpoint saved)
+        internal static int? RedlineCount(SavedViewpoint saved)
         {
-            using (var redlines = saved.Redlines) return redlines?.Size() ?? 0;
+            var property = typeof(SavedViewpoint).GetProperty("Redlines");
+            if (property == null) return null;
+            try
+            {
+                var native = property.GetValue(saved);
+                using (native as IDisposable)
+                    return native == null ? 0 : native.GetType().GetMethod("Size", Type.EmptyTypes)?.Invoke(native, null) as int?;
+            }
+            catch (System.Reflection.TargetInvocationException) { return null; }
         }
 
         private static object ComponentSupport(SavedViewpoint item)
@@ -653,7 +661,11 @@ namespace NavisCoord
                 {
                     data["contains_visibility_overrides"] = saved.ContainsVisibilityOverrides;
                     data["contains_appearance_overrides"] = saved.ContainsAppearanceOverrides;
-                    if (camera) using (var view = saved.Viewpoint) data["camera"] = CameraService.DescribeSaved(Document, view);
+                    if (camera)
+                    {
+                        data["review_component_support"] = ComponentSupport(saved);
+                        using (var view = saved.Viewpoint) data["camera"] = CameraService.DescribeSaved(Document, view);
+                    }
                 }
                 return data;
             }

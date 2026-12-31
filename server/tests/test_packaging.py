@@ -500,7 +500,7 @@ class TestRuntimeDetection:
     """`import mcp` succeeding is not the same as the runtime being viable."""
 
     def test_every_runtime_dependency_is_checked(self) -> None:
-        assert set(launcher.RUNTIME_MODULES) == {"mcp", "reportlab", "PIL"}
+        assert set(launcher.RUNTIME_MODULES) == {"mcp", "reportlab", "PIL", "docx", "lxml"}
 
     def test_declared_requirements_cover_every_checked_module(self) -> None:
         distributions = set(launcher.RUNTIME_MODULES.values())
@@ -523,7 +523,7 @@ class TestRuntimeDetection:
         """
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         pins = re.search(
-            r'pip install ("mcp==[^"]+" "reportlab==[^"]+" "pillow==[^"]+")', workflow
+            r'pip install ("mcp==[^"]+" "reportlab==[^"]+" "pillow==[^"]+" "python-docx==[^"]+" "lxml==[^"]+")', workflow
         )
         assert pins, "no encontré el paso que instala los suelos exactos"
 
@@ -538,6 +538,7 @@ class TestRuntimeDetection:
             assert exact.rstrip(".*") == declared or exact == declared, (
                 f"{name}: el CI fija {exact} y el paquete declara >={declared}"
             )
+        assert {pin.split("==")[0] for pin in re.findall(r'"([^"]+)"', pins.group(1))} == set(floors)
 
     def test_old_python_is_refused_with_an_explanation(self) -> None:
         ok, why = launcher.python_is_supported((3, 9))

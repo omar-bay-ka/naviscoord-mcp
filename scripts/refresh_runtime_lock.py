@@ -28,7 +28,7 @@ from packaging.requirements import Requirement
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from runtime_lock_spec import DIRECT, LOCK_PATH, LOCK_SCHEMA, load, verify  # noqa: E402
 
-PUBLIC_RANGES = {"mcp": ">=1.9,<3", "reportlab": ">=4.0,<6", "pillow": ">=10.0"}
+PUBLIC_RANGES = {"mcp": ">=1.9,<3", "reportlab": ">=4.0,<6", "pillow": ">=10.0", "python-docx": ">=1.2,<2", "lxml": ">=5.4,<7"}
 
 
 def canonical_name(name: str) -> str:

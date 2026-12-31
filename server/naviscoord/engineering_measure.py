@@ -673,5 +673,9 @@ def apply_inspection_plan(bridge, session, route, request, fingerprint):
     preview = bridge.call(route, {**request, **guards, "dry_run": True}, mutating=True, session=session)
     if preview.get("status") != "planned" or not preview.get("plan_id"):
         return preview
-    return bridge.call(route, {**guards, "dry_run": False, "plan_id": preview["plan_id"], "idempotency_key": uuid4().hex},
-                       mutating=True, session=session)
+    apply = {**guards, "dry_run": False, "plan_id": preview["plan_id"], "idempotency_key": uuid4().hex}
+    if route == "selection/change":
+        apply["expected_selection_state"] = preview["selection_state"]
+    if route.startswith("visibility/"):
+        apply = {**request, **apply}
+    return bridge.call(route, apply, mutating=True, session=session)

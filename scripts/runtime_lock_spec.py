@@ -71,7 +71,7 @@ class RuntimeLockFile:
 
 # The distributions this project imports directly. Everything else in the lock
 # is transitive and is pinned so the tree cannot drift underneath them.
-DIRECT = ("mcp", "reportlab", "pillow")
+DIRECT = ("mcp", "reportlab", "pillow", "python-docx", "lxml")
 
 
 def load(path: Path | None = None) -> RuntimeLockFile:

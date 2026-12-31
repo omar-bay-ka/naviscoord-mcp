@@ -65,7 +65,7 @@ SERVER = ROOT / "server"
 # Kept in step with server/pyproject.toml. Both mcp majors are supported;
 # the <3 bound stands because 2.0 showed a major can remove the entry point
 # this server imports.
-REQUIREMENTS = ["mcp>=1.14,<3", "reportlab>=4.0.4,<6", "pillow>=10.0,<13"]
+REQUIREMENTS = ["mcp>=1.14,<3", "reportlab>=4.0.4,<6", "pillow>=10.0,<13", "python-docx>=1.2,<2", "lxml>=5.4,<7"]
 
 # The same bounds, in a form a version can be checked against. `import mcp`
 # was the whole validation, and mcp 3.0 imports perfectly — it is a major the
@@ -80,6 +80,8 @@ VERSION_CONTRACT = [
     Requirement("mcp", "mcp", minimum=(1, 14), below=(3,)),
     Requirement("reportlab", "reportlab", minimum=(4, 0, 4), below=(6,)),
     Requirement("pillow", "PIL", minimum=(10, 0), below=(13,)),
+    Requirement("python-docx", "docx", minimum=(1, 2), below=(2,)),
+    Requirement("lxml", "lxml", minimum=(5, 4), below=(7,)),
 ]
 
 # Every module that must import for the server to actually work, mapped to
@@ -91,6 +93,8 @@ RUNTIME_MODULES = {
     "mcp": "mcp",
     "reportlab": "reportlab",
     "PIL": "pillow",
+    "docx": "python-docx",
+    "lxml": "lxml",
 }
 
 # Matches requires-python in server/pyproject.toml. 3.10 is the floor because

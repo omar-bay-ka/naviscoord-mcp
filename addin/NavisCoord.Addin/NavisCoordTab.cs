@@ -30,12 +30,16 @@ namespace NavisCoord
         DisplayName = "Estado del puente",
         ToolTip = "Ver la versión y el estado del puente; iniciarlo o detenerlo si hace falta",
         ExtendedToolTip = "Muestra qué versión de NavisCoord tiene cargada Navisworks en este momento y si el puente está CORRIENDO (con su puerto) o DETENIDO.\n\nConsultar es seguro: primero informa y después pregunta si quieres cambiar el estado, con \"No\" por defecto. El puente arranca solo al abrir Navisworks, así que en condiciones normales basta con mirar y cerrar.\n\nTodo lo demás se pide desde el cliente MCP, que es donde vive el flujo.")]
+    [Command("ID_NavisCoordReview", DisplayName = "Review decisions", ToolTip = "Review pending engineering decisions")]
     public class NavisCoordTab : CommandHandlerPlugin
     {
         public override int ExecuteCommand(string name, params string[] parameters)
         {
             switch (name)
             {
+                case "ID_NavisCoordReview":
+                    ReviewApproval.Show();
+                    return 0;
                 // Informa PRIMERO y pregunta después. Este botón alternaba el
                 // puente de una vez, así que oprimirlo para ver si estaba vivo
                 // lo mataba y el servidor MCP perdía la conexión. El "No" es el

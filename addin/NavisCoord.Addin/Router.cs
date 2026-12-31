@@ -55,6 +55,7 @@ namespace NavisCoord
             var visualAppearance = new VisualAppearance(visualTargets, _modelQuery);
             _visualState = new VisualState(_camera, visualAppearance);
             var nativeClashes = new NativeClashService(_modelQuery);
+            var review = new ReviewService(_modelQuery.Revision);
             var spatial = new SpatialService(_modelQuery);
             var sets = new SavedSetService(_modelQuery);
             Interrogation = new InterrogationService(_modelQuery, _sections);
@@ -69,6 +70,11 @@ namespace NavisCoord
                 ["engineering/publish_items"] = p => EngineeringCapture.PublishItems(p, _modelQuery),
                 [NativeQuantification.Route] = p => NativeQuantification.Read(p, _modelQuery.Revision),
                 [NativeClashService.ReadRoute] = p => nativeClashes.Read(p),
+                [ReviewService.ReadRoute] = p => review.Read(p),
+                [ReviewService.WriteRoute] = review.Edit,
+                ["review/capture_image"] = review.Capture,
+                ["review/approval_propose"] = p => ReviewApproval.Access(p, true),
+                ["review/approval_read"] = p => ReviewApproval.Access(p, false),
                 ["clash/tests"] = ListTests,
                 ["clash/export"] = p => ExportWithItemRevision(p, null),
                 ["analysis/revision"] = p => new Dictionary<string, object> { ["analysis_revision"] = AnalysisRevision.Current(RequireDocument()) },
@@ -132,6 +138,7 @@ namespace NavisCoord
                 ["document/save_as"] = SaveHandlers.SaveAs,
                 ["clash/export"] = ExportWithItemRevision,
                 [NativeClashService.ReadRoute] = nativeClashes.Read,
+                [ReviewService.ReadRoute] = review.Read,
                 [NativeQuantification.Route] = (p, job) => NativeQuantification.Read(p, _modelQuery.Revision, job),
                 ["clash/run"] = (p, _) => WriteHandlers.RunTests(p),
                 ["clash/group"] = (p, _) => WriteHandlers.ApplyGroups(p),
@@ -264,8 +271,10 @@ namespace NavisCoord
             };
             capabilities["native_quantification"] = new Dictionary<string, object>
             {
-                ["read_only_workbook"] = NativeQuantification.Supported
+                ["read_only_workbook"] = NativeQuantification.Supported,
+                ["native_workbook_export"] = false
             };
+            capabilities["engineering_review"] = ReviewService.Capabilities();
             capabilities["spatial_queries"] = new Dictionary<string, object>
             {
                 ["version"] = 1, ["approximation"] = "axis_aligned_bounds",

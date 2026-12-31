@@ -10,10 +10,7 @@
   con el namespace WPF por defecto, la pestana no aparece y NO hay error: se
   cae en silencio. Si algun dia deja de salir, sospecha primero de este archivo.
 
-  Un solo boton, a proposito. Los otros cinco (auditar, configurar, correr,
-  agrupar) duplicaban herramientas MCP que ya hacen lo mismo; el flujo se pide
-  desde el cliente. Aqui queda lo unico que el cliente no puede responderse
-  solo: si el puente esta arriba y que version esta cargada.
+  La pestana muestra el estado del puente y las decisiones de revision local.
 
   El Id del boton coincide con el [Command] de NavisCoordTab.cs, y el Id del
   tab con su [RibbonTab]. Un Id que no cuadre = boton muerto.
@@ -40,6 +37,11 @@
                             Size="Large"
                             ShowText="True"
                             Text="Estado del puente"
+                            Orientation="Vertical"/>
+                <local:NWRibbonButton x:Uid="NavisCoordBtn_Review" Id="ID_NavisCoordReview"
+                            Size="Large"
+                            ShowText="True"
+                            Text="Review decisions"
                             Orientation="Vertical"/>
             </RibbonPanelSource>
         </RibbonPanel>

@@ -67,7 +67,8 @@ class ResultStore:
         finally:
             connection.close()
 
-    def create(self, kind: str, evidence: dict, rows: Iterable[dict], *, status: str = "verified") -> dict:
+    def create(self, kind: str, evidence: dict, rows: Iterable[dict], *, status: str = "verified",
+               project_id: str | None = None) -> dict:
         result = {
             "schema": SCHEMA,
             "result_id": uuid4().hex,
@@ -87,6 +88,13 @@ class ResultStore:
             connection.execute(
                 "UPDATE engineering_results SET manifest=? WHERE id=?", (encode(result), result["result_id"])
             )
+            if project_id is not None:
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS quality_result_index ("
+                    "project TEXT, kind TEXT, result TEXT, PRIMARY KEY (project, kind, result))"
+                )
+                connection.execute("INSERT INTO quality_result_index VALUES (?, ?, ?)",
+                                   (project_id, kind, result["result_id"]))
         return result
 
     def manifest(self, result_id: str, kind: str | None = None) -> dict:
@@ -194,9 +202,12 @@ def csv_cell(value):
     return value
 
 
-def export(result_id: str, path: str, format: ExportFormat, overwrite: bool) -> dict:
+def export(result_id: str, path: str, format: ExportFormat, overwrite: bool,
+           project_id: str | None = None) -> dict:
     writes_allowed()
     manifest = STORE.manifest(result_id)
+    if manifest["evidence"].get("project_id") not in (None, project_id):
+        raise StateError("Supply the project ID that owns this engineering result.")
     if Path(path).suffix.lower() != f".{format}":
         return invalid("The output file extension must match the requested format.")
     destination = policy().resolve_file(path, overwrite=overwrite)
@@ -223,21 +234,24 @@ def export(result_id: str, path: str, format: ExportFormat, overwrite: bool) -> 
 
 def write_workbook(path: Path, manifest: dict, rows: Iterable[dict]) -> None:
     """Stream a small OOXML workbook using inline strings and no formulas."""
+    summary = {key: value for key, value in manifest.items() if key != "evidence"}
+    write_tables(path, [
+        ("Summary", ("field", "value"), ((key, encode(value)) for key, value in summary.items())),
+        ("Evidence", EVIDENCE_COLUMNS, (evidence_values(index, row) for index, row in enumerate(rows, 1))),
+        ("Provenance", ("field", "value"), ((key, encode(value)) for key, value in manifest["evidence"].items())),
+    ])
+
+
+def write_tables(path: Path, sources) -> None:
     sheet_type = "application/vnd.openxmlformats-officedocument.spreadsheetml"
     auth = "http://schemas.openxmlformats.org"
     office_rel = f"{auth}/officeDocument/2006/relationships"
     sheet_ns = f"{auth}/spreadsheetml/2006/main"
     package_rel = f"{auth}/package/2006/relationships"
-    names = ["Summary", "Evidence", "Provenance"]
-    summary = {key: value for key, value in manifest.items() if key != "evidence"}
-    sources = [
-        (("field", "value"), ((key, encode(value)) for key, value in summary.items())),
-        (EVIDENCE_COLUMNS, (evidence_values(index, row) for index, row in enumerate(rows, 1))),
-        (("field", "value"), ((key, encode(value)) for key, value in manifest["evidence"].items())),
-    ]
+    indices = range(1, len(sources) + 1)
     with ZipFile(path, "w", compression=ZIP_DEFLATED) as workbook:
         overrides = "".join(f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{sheet_type}.worksheet+xml"/>'
-                            for i in range(1, 4))
+                            for i in indices)
         workbook.writestr("[Content_Types].xml",
                           f'<Types xmlns="{auth}/package/2006/content-types">'
                           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -245,13 +259,14 @@ def write_workbook(path: Path, manifest: dict, rows: Iterable[dict]) -> None:
                           f'<Override PartName="/xl/workbook.xml" ContentType="{sheet_type}.sheet.main+xml"/>{overrides}</Types>')
         workbook.writestr("_rels/.rels", f'<Relationships xmlns="{package_rel}">'
                           f'<Relationship Id="rId1" Type="{office_rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        sheets = "".join(f'<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>' for i, name in enumerate(names, 1))
+        sheets = "".join(f'<sheet name="{escape(name)}" sheetId="{i}" r:id="rId{i}"/>'
+                         for i, (name, _, _) in enumerate(sources, 1))
         workbook.writestr("xl/workbook.xml",
                           f'<workbook xmlns="{sheet_ns}" xmlns:r="{office_rel}"><sheets>{sheets}</sheets></workbook>')
         links = "".join(f'<Relationship Id="rId{i}" Type="{office_rel}/worksheet" Target="worksheets/sheet{i}.xml"/>'
-                        for i in range(1, 4))
+                        for i in indices)
         workbook.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{package_rel}">{links}</Relationships>')
-        for index, (headers, values) in enumerate(sources, 1):
+        for index, (_, headers, values) in enumerate(sources, 1):
             with workbook.open(f"xl/worksheets/sheet{index}.xml", "w") as sheet:
                 sheet.write(f'<worksheet xmlns="{sheet_ns}"><sheetData>'.encode())
                 sheet.write(sheet_row(1, headers))
@@ -264,8 +279,12 @@ def sheet_row(number: int, values: tuple) -> bytes:
     if number > 1_048_576:
         raise StateError("The XLSX row limit was exceeded. Export JSON or CSV.")
     cells = []
-    for index, value in enumerate(values):
-        reference = f"{chr(65 + index)}{number}"
+    for index, value in enumerate(values, 1):
+        letters = ""
+        while index:
+            index, digit = divmod(index - 1, 26)
+            letters = chr(65 + digit) + letters
+        reference = f"{letters}{number}"
         if value is None:
             continue
         if type(value) in {int, float}:
@@ -300,11 +319,14 @@ class AnalysisJobs:
             self.active[job_id] = event
             self.jobs[job_id] = {"job_id": job_id, "operation": operation, "state": "queued"}
 
-        def check(note="Processing engineering evidence"):
+        def check(note="Processing engineering evidence", *, done=None, total=None):
             if event.is_set():
                 raise Cancelled()
             with self.lock:
-                self.jobs[job_id]["progress"] = {"kind": "indeterminate", "note": note}
+                self.jobs[job_id]["progress"] = (
+                    {"kind": "units", "done": done, "total": total, "percent": 100 * done / total, "note": note}
+                    if total and done is not None else {"kind": "indeterminate", "note": note}
+                )
 
         def run():
             try:

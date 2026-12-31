@@ -21,6 +21,16 @@ Use a disposable model with the source add-in for live checks. Submit captures f
 
 On Manage 2026, open the installed `Samples/Quantification/Autodesk_Hospital_Sample.nwf` fixture to check the read-only workbook adapter. Inspect the summary, page the item, resource, and object tables, then request a row by ID to inspect the available variables. Export the captured result with `navis_analysis_export`.
 
+### Quality and review acceptance
+
+Run the focused checks with `python -m pytest server/tests/test_quality_review.py server/tests/test_mcp_surface.py`. They exercise versioned rules, typed outcomes, revision matching, issue deduplication, requirement traceability, waiver history, report formats, complete schedules, handover completeness, and BCF archive validation. The BCF tests use the bundled buildingSMART XML 3.0 schemas. The exchange fixture was also reopened and saved using IfcOpenShell `bcf-client` 0.9.0.
+
+Use a disposable Manage federation and set `NAVISCOORD_REVIEW_OPERATORS` in the environment from which Navisworks starts. Its entries are separated by semicolons and use `project=DOMAIN\account`. Inspect `navis_capabilities`, stage a proposal with `request_decision`, open **Review decisions** on the NavisCoord ribbon, then use `collect_decision` to capture the engineer's recorded action. The MCP contract exposes no direct engineering approval. Collect decisions before closing the approval session.
+
+Run a ruleset with a project ID and submission revision. Inspect binding and coverage gaps before publishing selected failed findings. Verify the issue links, apply a visual preview, and confirm restoration of temporary working state. Use `navis_report_generate`, `navis_report_export_schedule`, and `navis_report_package` to reconcile the final artifact manifest with the stored run and issue register.
+
+On each supported Manage build, check native comments on viewpoints, selection sets, search sets, and clashes through create, status edit, deletion, and save/reopen. Native comment fields are read-only in the Manage 2026 SDK, so edit previews require explicit permission for a replacement identity and retain the old record in the event audit. Portable viewpoint transfer reports review-data losses. Native viewpoint XML and Quantification workbook export are available through the Navisworks UI. The working-view redline JSON methods documented in 2026 and 2027 do not establish a native saved-viewpoint round trip. Captured MCP image annotations have separate artifact references.
+
 ### Live visibility acceptance
 
 Build the fixture add-in separately. It starts the production bridge with a disposable STL federation that includes nested hidden items, named selection and search sets, sample discipline and system properties, and two clash tests. The fixture handles its own lifecycle and writes its output beside the copied files.

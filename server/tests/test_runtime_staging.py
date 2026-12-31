@@ -35,10 +35,12 @@ LOCK = RuntimeLockFile(
         Pinned("mcp", "1.28.1"),
         Pinned("pillow", "12.3.0"),
         Pinned("reportlab", "5.0.0"),
+        Pinned("python-docx", "1.2.0"),
+        Pinned("lxml", "6.2.1"),
     ),
 )
 
-HEALTHY = {"mcp": "1.28.1", "reportlab": "5.0.0", "pillow": "12.3.0"}
+HEALTHY = {item.name: item.version for item in LOCK.packages}
 
 
 @pytest.fixture

@@ -64,6 +64,7 @@ class RuleRequest(Contract):
     test_guid: Guid
     rule_index: Annotated[int, Field(ge=0)]
     enabled: bool
+    expected_rule_ref: Name | None = None
 
 
 class ResultFilters(Contract):

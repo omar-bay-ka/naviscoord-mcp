@@ -31,7 +31,8 @@ def main() -> int:
         "--specpath", str(ROOT / "dist"),
         "--paths", str(ROOT / "server"),
         "--add-data", str(ROOT / "server/naviscoord/profiles") + ";naviscoord/profiles",
-        "--collect-data", "reportlab", "--collect-submodules", "PIL",
+        "--add-data", str(ROOT / "server/naviscoord/schemas") + ";naviscoord/schemas",
+        "--collect-data", "reportlab", "--collect-submodules", "PIL", "--collect-data", "docx",
         "--copy-metadata", "mcp", str(ROOT / "scripts/frozen_entry.py"),
     ], cwd=ROOT, check=True)
     report = {

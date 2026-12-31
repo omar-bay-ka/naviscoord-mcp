@@ -61,6 +61,12 @@ from . import engineering_measure as engineering
 from . import engineering_quantity as quantity
 from . import engineering_results as engineering_results
 from . import engineering_revisions as revisions
+from . import quality_store as quality
+from . import quality_validation as validation
+from . import quality_review as review
+from . import quality_visual as review_visual
+from . import quality_reports as review_reports
+from . import quality_bcf as review_bcf
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -549,6 +555,7 @@ def navis_capabilities(refresh: bool = False) -> dict[str, Any]:
         "profile_schema": PROFILE_SCHEMA,
         "accepted_profile_schemas": list(ACCEPTED_PROFILE_SCHEMAS),
         "output_policy": output_policy().describe(),
+        "review_exchange": {"formats": ["bcf_xml_3.0"], "scope": "local_files"},
     }
     return capabilities
 
@@ -558,14 +565,19 @@ def navis_capabilities(refresh: bool = False) -> dict[str, Any]:
 
 @mcp.tool(annotations=_read_only("Censo de la federación"))
 @_guard
-def navis_model_census() -> dict[str, Any]:
+def navis_model_census(project_id: quality.Key | None = None,
+                       submission_revision: quality.Key | None = None) -> dict[str, Any]:
     """Inventario de la federación: archivos, tamaños e histograma de categorías.
 
     Úsalo antes de armar la matriz de tests. El histograma de categorías por
     archivo es lo que permite decidir la disciplina de cada modelo con
     evidencia en lugar de adivinar por el nombre del archivo.
     """
-    return STATE.bridge.census()
+    if project_id is None and submission_revision is None:
+        return STATE.bridge.census()
+    session, capture = quality.observation_target(STATE, project_id, submission_revision)
+    reply = STATE.bridge.call("census", {"category_sample": 20000}, session=session, mutating=False)
+    return quality.record_observation(STATE, project_id, submission_revision, session, capture, "model_census", reply)
 
 
 @mcp.tool(annotations=_read_only("Propuesta de disciplinas"))
@@ -1642,7 +1654,8 @@ def navis_decisions(limit: int = 20, priority: str = "") -> dict[str, Any]:
 
 @mcp.tool(annotations=_read_only("Estructura real del modelo"))
 @_guard
-def navis_discover(sample: int = 30000) -> dict[str, Any]:
+def navis_discover(sample: int = 30000, project_id: quality.Key | None = None,
+                   submission_revision: quality.Key | None = None) -> dict[str, Any]:
     """Lee cómo está estructurado ESTE modelo, sin asumir nada.
 
     Muestrea el modelo y reporta cada propiedad que existe con su cobertura
@@ -1669,7 +1682,13 @@ def navis_discover(sample: int = 30000) -> dict[str, Any]:
     # Any grouping already in memory belongs to whatever was open last. If
     # this call finds nothing confident, that stale key must not survive.
     STATE.clear_grouping()
-    schema = STATE.bridge.model_schema(sample=sample)
+    capture_target = (quality.observation_target(STATE, project_id, submission_revision)
+                      if project_id is not None or submission_revision is not None else None)
+    schema = (STATE.bridge.call("model/schema", {"sample": sample, "stride": 0},
+                                session=capture_target[0], mutating=False) if capture_target else
+              STATE.bridge.model_schema(sample=sample))
+    if "error" in schema:
+        return schema
     report = discover(schema)
     payload = report.to_json()
     payload["text"] = report.summary()
@@ -1726,6 +1745,10 @@ def navis_discover(sample: int = 30000) -> dict[str, Any]:
                 else "Ningún grupo tiene rol confiable; todo se resuelve por la categoría del elemento."
             ),
         }
+    if capture_target:
+        session, capture = capture_target
+        return quality.record_observation(STATE, project_id, submission_revision, session, capture, "model_discovery",
+                                          payload, sampled=True)
     return payload
 
 
@@ -2845,14 +2868,18 @@ def navis_viewpoint_transfer(
     if dry_run:
         if not isinstance(request, visual.ImportViewpoints):
             return {"error": "invalid_arguments", "detail": "Select a NavisCoord viewpoint manifest to preview."}
-        specs, skipped = viewpoint_exchange.import_specs(request)
+        specs, skipped, fidelity = viewpoint_exchange.import_specs(request)
         result = visual.call(STATE, "viewpoint/create", {**values, "specs": specs}, write=True, planned=True)
         result["imported_attributes"] = ["camera", "viewpoint_parent_folders"]
         result["non_camera_entries"] = skipped
+        result["transfer_fidelity"] = viewpoint_exchange.transfer_fidelity(result.get("plan_id"), fidelity)
         return result
     if request is not None:
         return {"error": "invalid_arguments", "detail": "Apply the approved import using only its plan ID and document guard."}
-    return visual.call(STATE, "viewpoint/create", values, write=True, planned=True)
+    result = visual.call(STATE, "viewpoint/create", values, write=True, planned=True)
+    result["imported_attributes"] = ["camera", "viewpoint_parent_folders"] if result.get("status") == "completed" else []
+    result["transfer_fidelity"] = viewpoint_exchange.transfer_fidelity(plan_id)
+    return result
 
 
 @mcp.tool(annotations=_read_only("Inspect live geometry appearance"))
@@ -3565,7 +3592,8 @@ def _active_job_id() -> str:
 
 @mcp.tool(annotations=_read_only("Paso 0 — auditar los modelos anexados"))
 @_guard
-def navis_audit_models(run_async: bool = False) -> dict[str, Any]:
+def navis_audit_models(run_async: bool = False, project_id: quality.Key | None = None,
+                       submission_revision: quality.Key | None = None) -> dict[str, Any]:
     """Paso 0 — audita los modelos anexados ANTES de coordinar.
 
     Comprueba co-ubicación por caja envolvente (un modelo publicado sin las
@@ -3576,7 +3604,40 @@ def navis_audit_models(run_async: bool = False) -> dict[str, Any]:
 
     No modifica nada.
     """
-    return _workflow("audit_models", run_async, {})
+    if project_id is None and submission_revision is None:
+        return _workflow("audit_models", run_async, {})
+    session, capture = quality.observation_target(STATE, project_id, submission_revision)
+    bridge = STATE.bridge
+    route = "workflow/audit_models"
+    bridge.require(route, session=session)
+
+    def work(check):
+        if not run_async:
+            result = bridge.call(route, {}, session=session, mutating=False)
+        else:
+            from time import sleep
+
+            job = bridge.submit_job(route, {}, target_id=session.target_id, session=session)
+            if "error" in job:
+                return job
+            while True:
+                try:
+                    check("Collecting federation audit evidence")
+                except engineering_results.Cancelled:
+                    bridge.call("job/cancel", {"job_id": job["job_id"]}, session=session, mutating=False)
+                    raise
+                status = bridge.call("job/status", {"job_id": job["job_id"]}, session=session, mutating=False)
+                if status.get("error"):
+                    return status
+                if status.get("state") == "completed":
+                    result = status.get("result") or {}
+                    break
+                if status.get("state") in {"failed", "cancelled", "partial"}:
+                    return {"error": "audit_incomplete", "state": status["state"]}
+                sleep(0.25)
+        return quality.record_observation(STATE, project_id, submission_revision, session, capture, "federation_audit", result)
+
+    return engineering_results.JOBS.submit("federation_audit", work) if run_async else work(lambda note: None)
 
 
 @mcp.tool(annotations=_destructive("Paso 1 — configurar sets y matriz", idempotent=True))
@@ -4282,10 +4343,10 @@ def navis_quantity_compare(baseline: quantity.TakeoffSource, current: quantity.T
 @_guard
 def navis_analysis_export(
     result_id: engineering_results.ResultId, path: str, format: engineering_results.ExportFormat = "json",
-    overwrite: bool = False,
+    overwrite: bool = False, project_id: quality.Key | None = None,
 ) -> dict[str, Any]:
     """Export an engineering result with provenance and evidence to an authorized JSON, CSV or XLSX file."""
-    return engineering_results.export(result_id, path, format, overwrite)
+    return engineering_results.export(result_id, path, format, overwrite, project_id)
 
 
 @mcp.tool(annotations=_read_only("Inspect the native Quantification workbook"))
@@ -4297,6 +4358,291 @@ def navis_quantification_workbook(
 ) -> dict[str, Any]:
     """Read an initialized native Quantification workbook on verified hosts. Page catalogs and object records or inspect a row's quantities and formulas."""
     return quantity.workbook(STATE, operation, row_id, result_id, cursor, limit, run_async)
+
+
+@mcp.tool(annotations=_additive("Manage a project validation ruleset", idempotent=True))
+@_guard
+def navis_validation_manage_ruleset(
+    project_id: quality.Key, operation: Literal["list", "get", "preview", "apply", "export"] = "list",
+    ruleset_id: quality.Key | None = None, version: quality.Version | None = None,
+    request: validation.RulesetChange | None = None, plan_id: engineering_results.ResultId | None = None,
+    path: quality.FilePath | None = None, overwrite: bool = False, filters: review.RegisterFilters | None = None,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """List or inspect ruleset versions, preview and apply an edit, import JSON, or export an effective ruleset."""
+    if operation == "export":
+        if not ruleset_id or not path:
+            raise StateError("Specify a ruleset and JSON destination.")
+        record = quality.REGISTRY.get(project_id, "ruleset", ruleset_id, version)
+        return validation.write_json(path, {"schema": "naviscoord.ruleset/1", "ruleset": record["definition"]}, overwrite)
+    return quality.dispatch(project_id, "ruleset", operation, record_id=ruleset_id, version=version, plan_id=plan_id,
+                            filters=filters.model_dump(exclude_none=True) if filters else None, limit=limit, cursor=cursor,
+                            build=lambda: validation.ruleset_changes(project_id, request))
+
+
+@mcp.tool(annotations=_read_only("Preflight a model validation ruleset"))
+@_guard
+def navis_validation_preflight(project_id: quality.Key, request: validation.RunRequest,
+                               run_async: bool = True) -> dict[str, Any]:
+    """Resolve model scope, property bindings, rule readiness and engineering inputs before running validation."""
+    return validation.execute(STATE, project_id, request, True, run_async)
+
+
+@mcp.tool(annotations=_additive("Run project model validation"))
+@_guard
+def navis_validation_run(project_id: quality.Key, request: validation.RunRequest,
+                          run_async: bool = True) -> dict[str, Any]:
+    """Evaluate an explicit ruleset version and model scope, then retain the immutable run and its evidence."""
+    return validation.execute(STATE, project_id, request, False, run_async)
+
+
+@mcp.tool(annotations=_read_only("Query immutable validation evidence"))
+@_guard
+def navis_validation_query(
+    project_id: quality.Key, result_id: engineering_results.ResultId | None = None,
+    filters: validation.FindingFilters | None = None, limit: engineering_results.PageSize = 50,
+    cursor: str | None = None, publish_result_ref: bool = False,
+) -> dict[str, Any]:
+    """List validations and comparisons or page one result by rule, finding, outcome or engineering context."""
+    return validation.query(STATE, project_id, result_id, filters, limit, cursor, publish_result_ref)
+
+
+@mcp.tool(annotations=_additive("Compare two validation runs"))
+@_guard
+def navis_validation_compare(project_id: quality.Key, request: validation.Comparison,
+                              run_async: bool = True) -> dict[str, Any]:
+    """Compare stored validation runs using verified source and element correspondence and explicit coverage changes."""
+    return validation.compare(project_id, request, run_async)
+
+
+@mcp.tool(annotations=_additive("Manage project validation waivers", idempotent=True))
+@_guard
+def navis_validation_manage_waivers(
+    project_id: quality.Key,
+    operation: Literal["list", "get", "preview", "apply", "request_decision", "collect_decision", "snapshot"] = "list",
+    waiver_id: quality.Key | None = None, version: quality.Version | None = None,
+    request: review.WaiverChange | None = None, plan_id: engineering_results.ResultId | None = None,
+    decision: review.DecisionRequest | None = None, status: quality.Key | None = None,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """Record waiver requests and local engineer decisions. Waivers leave original validation results intact."""
+    if operation in {"request_decision", "collect_decision"}:
+        return review.decision(STATE, project_id, "waiver", operation, decision)
+    if operation in {"list", "snapshot"}:
+        rows = [{**row, "effective_status": review.effective_waiver(row)} for row in quality.REGISTRY.current(project_id, "waiver")]
+        rows = [row for row in rows if not status or row["effective_status"] == status]
+        if operation == "snapshot":
+            engineering_results.writes_allowed()
+            return quality.create_result(project_id, "validation_waivers", {"status_filter": status}, rows)
+        return quality.page(rows, [project_id, status, [(row["id"], row["version"], row["effective_status"]) for row in rows]],
+                            limit, cursor)
+    reply = quality.dispatch(project_id, "waiver", operation, record_id=waiver_id, version=version, plan_id=plan_id,
+                             limit=limit, cursor=cursor, build=lambda: review.waiver_changes(project_id, request))
+    if "record" in reply:
+        reply["record"]["effective_status"] = review.effective_waiver(reply["record"])
+    return reply
+
+
+@mcp.tool(annotations=_additive("Manage a project requirements register", idempotent=True))
+@_guard
+def navis_requirements_manage_register(
+    project_id: quality.Key, register_id: quality.Key = "requirements",
+    operation: Literal["list", "get", "preview", "apply", "export", "request_decision", "collect_decision"] = "list",
+    requirement_id: quality.Key | None = None, version: quality.Version | None = None,
+    request: review.RequirementChange | None = None, plan_id: engineering_results.ResultId | None = None,
+    decision: review.DecisionRequest | None = None, filters: review.RegisterFilters | None = None,
+    path: quality.FilePath | None = None, overwrite: bool = False,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """List and manage structured requirements and source references. Capture approval in the local Navisworks review dialog."""
+    if operation in {"request_decision", "collect_decision"}:
+        if decision is None or quality.REGISTRY.get(project_id, "requirement", decision.record.id)["register_id"] != register_id:
+            raise StateError("Choose a requirement in this register.")
+        return review.decision(STATE, project_id, "requirement", operation, decision)
+    if operation == "export":
+        if not path:
+            raise StateError("Specify the register export path.")
+        return review.export_requirements(project_id, register_id, path, overwrite)
+    if operation == "get" and quality.REGISTRY.get(project_id, "requirement", requirement_id, version)["register_id"] != register_id:
+        raise StateError("The requirement belongs to another register.")
+    selected = {**(filters.model_dump(exclude_none=True) if filters else {}), "register_id": register_id}
+    return quality.dispatch(project_id, "requirement", operation, scope=register_id,
+        record_id=requirement_id, version=version, plan_id=plan_id, filters=selected, limit=limit, cursor=cursor,
+        build=lambda: review.requirement_changes(project_id, register_id, request))
+
+
+@mcp.tool(annotations=_additive("Map an approved requirement to validation rules", idempotent=True))
+@_guard
+def navis_requirements_map(
+    project_id: quality.Key,
+    operation: Literal["list", "get", "preview", "apply", "request_decision", "collect_decision"] = "preview",
+    request: review.MappingRequest | None = None, requirement_id: quality.Key | None = None,
+    version: quality.Version | None = None, plan_id: engineering_results.ResultId | None = None,
+    decision: review.DecisionRequest | None = None, limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """Propose explicit rule mappings for approved criteria and retrieve engineer-reviewed versions."""
+    if operation in {"request_decision", "collect_decision"}:
+        return review.decision(STATE, project_id, "mapping", operation, decision)
+    return quality.dispatch(project_id, "mapping", operation, record_id=requirement_id, version=version, plan_id=plan_id,
+                            limit=limit, cursor=cursor, build=lambda: review.mapping_changes(project_id, request))
+
+
+@mcp.tool(annotations=_additive("Build a project requirement coverage matrix"))
+@_guard
+def navis_requirements_traceability(project_id: quality.Key, request: review.TraceRequest) -> dict[str, Any]:
+    """Join requirements to approved mappings, selected evidence, waiver dispositions and review issues."""
+    return review.trace(project_id, request)
+
+
+@mcp.tool(annotations=_read_only("Query native Navisworks review comments"))
+@_guard
+def navis_review_query_comments(
+    project_id: quality.Key, filters: review_visual.CommentFilters | None = None,
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: str | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Capture or page native comments on viewpoints, sets and clashes. Resolve owners and report unsupported sources."""
+    return review_visual.comment_query(STATE, project_id, filters, result_id, limit, cursor, run_async)
+
+
+@mcp.tool(annotations=_destructive("Manage identified native review comments", idempotent=True))
+@_guard
+def navis_review_manage_comments(
+    project_id: quality.Key, request: review_visual.CommentChange | None = None, dry_run: bool = True,
+    plan_id: visual.Name | None = None, idempotency_key: visual.Name | None = None,
+    expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Preview and apply a native comment addition, explicit replacement or deletion, with a verified reread."""
+    return review_visual.comment_manage(STATE, project_id, request, dry_run, plan_id, idempotency_key,
+                                        expected_document_fingerprint)
+
+
+@mcp.tool(annotations=_additive("Query the engineering issue register"))
+@_guard
+def navis_review_query_issues(
+    project_id: quality.Key, filters: review.IssueFilters | None = None, issue_id: quality.Key | None = None,
+    version: quality.Version | None = None, limit: engineering_results.PageSize = 50, cursor: str | None = None,
+    snapshot: bool = False,
+) -> dict[str, Any]:
+    """Find review issues, comments, history and linked evidence, or create an exportable register snapshot."""
+    if snapshot:
+        engineering_results.writes_allowed()
+        rows = review.issues(project_id, filters)
+        if issue_id:
+            raise StateError("Use the detail operation to inspect one issue or snapshot a filtered register.")
+        return quality.create_result(project_id, "review_issue_register", {
+            "submission_revision": filters.submission_revision if filters else None,
+            "groups": quality.grouped(rows, ("status", "discipline", "severity")),
+        }, rows)
+    return review.issue_query(project_id, issue_id, version, filters, limit, cursor)
+
+
+@mcp.tool(annotations=_additive("Manage engineering review issues", idempotent=True))
+@_guard
+def navis_review_manage_issues(
+    project_id: quality.Key, operation: Literal["preview", "apply", "request_decision", "collect_decision"] = "preview",
+    request: review.IssueChange | None = None, plan_id: engineering_results.ResultId | None = None,
+    decision: review.DecisionRequest | None = None,
+) -> dict[str, Any]:
+    """Preview or apply issue creation, finding publication and workflow changes. Request human resolution verification."""
+    if operation in {"request_decision", "collect_decision"}:
+        return review.decision(STATE, project_id, "issue", operation, decision)
+    return quality.dispatch(project_id, "issue", operation, plan_id=plan_id,
+                            build=lambda: review.issue_changes(project_id, request))
+
+
+@mcp.tool(annotations=_destructive("Present a review issue in Navisworks", idempotent=True))
+@_guard
+def navis_review_visualize_issue(
+    project_id: quality.Key, request: review_visual.PresentRequest | None = None,
+    dry_run: bool = True, plan_id: engineering_results.ResultId | None = None,
+) -> dict[str, Any]:
+    """Preview and present guarded issue evidence, optionally saving a viewpoint and capturing an annotated image."""
+    return review_visual.present(STATE, project_id, request, dry_run, plan_id)
+
+
+@mcp.tool(annotations=_additive("Capture or annotate engineering review images"))
+@_guard
+def navis_capture_image(
+    project_id: quality.Key, request: review_visual.CaptureRequest | None = None,
+    operation: Literal["capture", "get", "annotate"] = "capture", result_id: engineering_results.ResultId | None = None,
+    run_async: bool = True, limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """Capture a PNG or JPEG from a live or saved evidence view. Inspect stored images or render a new annotation version."""
+    return review_visual.capture(STATE, project_id, operation, request, result_id, run_async, limit, cursor)
+
+
+@mcp.tool(annotations=_additive("Manage engineering report templates", idempotent=True))
+@_guard
+def navis_report_manage_template(
+    project_id: quality.Key,
+    operation: Literal["list", "get", "preview", "apply", "export", "request_decision", "collect_decision"] = "list",
+    template_id: quality.Key | None = None, version: quality.Version | None = None,
+    request: review_reports.TemplateChange | None = None, plan_id: engineering_results.ResultId | None = None,
+    decision: review.DecisionRequest | None = None, path: quality.FilePath | None = None, overwrite: bool = False,
+    limit: engineering_results.PageSize = 50, cursor: str | None = None,
+) -> dict[str, Any]:
+    """List approved built-in templates and versioned project templates, or preview changes and request approval."""
+    if operation in {"request_decision", "collect_decision"}:
+        return review.decision(STATE, project_id, "template", operation, decision)
+    if operation == "list":
+        rows = [review_reports.default_template(f"builtin:{family}") for family in review_reports.FAMILIES]
+        rows.extend(quality.REGISTRY.current(project_id, "template"))
+        return quality.page(rows, [project_id, [(row["id"], row["version"]) for row in rows]], limit, cursor)
+    if operation == "get" and template_id and template_id.startswith("builtin:"):
+        return {"record": review_reports.get_template(project_id, quality.Ref(id=template_id, version=version or 1))}
+    if operation == "export":
+        if not path or not template_id:
+            raise StateError("Specify a template and export destination.")
+        record = (review_reports.get_template(project_id, quality.Ref(id=template_id, version=version or 1))
+                  if template_id.startswith("builtin:") else quality.REGISTRY.get(project_id, "template", template_id, version))
+        return validation.write_json(path, {"schema": "naviscoord.report-template/1", "template": record["definition"]}, overwrite)
+    return quality.dispatch(project_id, "template", operation, record_id=template_id, version=version, plan_id=plan_id,
+                            limit=limit, cursor=cursor, build=lambda: review_reports.template_changes(project_id, request))
+
+
+@mcp.tool(annotations=_additive("Generate an engineering report from stored results"))
+@_guard
+def navis_report_generate(project_id: quality.Key, request: review_reports.ReportRequest,
+                          run_async: bool = True) -> dict[str, Any]:
+    """Generate a report with an approved template and stored model, validation, review or engineering evidence."""
+    return review_reports.report(project_id, request, run_async)
+
+
+@mcp.tool(annotations=_additive("Export a complete engineering schedule"))
+@_guard
+def navis_report_export_schedule(project_id: quality.Key, request: review_reports.ScheduleRequest,
+                                 run_async: bool = True) -> dict[str, Any]:
+    """Project complete property or quantity data into a versioned schedule with values, units and missing-value states."""
+    return review_reports.schedule(STATE, project_id, request, run_async)
+
+
+@mcp.tool(annotations=_additive("Package an engineering review handover"))
+@_guard
+def navis_report_package(project_id: quality.Key, request: review_reports.PackageRequest,
+                         run_async: bool = True) -> dict[str, Any]:
+    """Build a folder or ZIP handover and manifest with verified artifact references and explicit incomplete exports."""
+    return review_reports.package(project_id, request, run_async)
+
+
+@mcp.tool(annotations=_additive("Exchange local BCF 3.0 review issues", idempotent=True))
+@_guard
+def navis_review_exchange(
+    project_id: quality.Key, operation: Literal["capabilities", "export", "preview_import", "apply_import"] = "capabilities",
+    request: review_bcf.ExchangeRequest | None = None, plan_id: engineering_results.ResultId | None = None,
+) -> dict[str, Any]:
+    """Exchange local BCF XML 3.0 topics, comments, cameras, snapshots and verified IFC references."""
+    if operation == "capabilities":
+        return {"format": "bcf_xml", "versions": ["3.0"], "transport": "local_file",
+                "supported": ["topics", "comments", "cameras", "snapshots", "verified_ifc_global_ids"],
+                "validation": "buildingSMART BCF XML 3.0 schemas"}
+    if operation == "apply_import" and plan_id and request is None:
+        return review_bcf.apply_import(STATE, project_id, plan_id)
+    if operation == "export" and request:
+        return review_bcf.export(project_id, request)
+    if operation == "preview_import" and request:
+        return review_bcf.preview_import(STATE, project_id, request)
+    raise StateError("Supply an exchange request or an import preview plan ID.")
 
 
 def main() -> None:
