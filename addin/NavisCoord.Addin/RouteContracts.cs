@@ -211,6 +211,8 @@ namespace NavisCoord
             Read(table, "health", ReadClass.SafeDuringMutation, requiresDocument: false);
             Read(table, "capabilities", ReadClass.SafeDuringMutation, requiresDocument: false);
             Read(table, "census", ReadClass.NeedsUiThread);
+            Read(table, "project/info", ReadClass.IncompatibleWithMutation, requiresDocument: false);
+            Read(table, "project/preview", ReadClass.IncompatibleWithMutation, requiresDocument: false);
             Read(table, "model/schema", ReadClass.NeedsUiThread);
             Read(table, "sets/list", ReadClass.NeedsUiThread);
             Read(table, "sets/catalog", ReadClass.IncompatibleWithMutation);
@@ -334,6 +336,10 @@ namespace NavisCoord
 
             Mutation(table, "document/save", VerificationSources.FilesystemAndDocumentReread, job: true, idempotency: false);
             Mutation(table, "document/save_as", VerificationSources.FilesystemAndDocumentReread, job: true, idempotency: false);
+            Mutation(table, "project/apply", VerificationSources.DocumentReread, job: true);
+            // The project plan supplies a host revision even for an untitled empty document.
+            table["project/apply"].RequiresDocument = false;
+            table["project/apply"].RequiresFingerprint = false;
 
             // ------------------------------------------- host-level actions
             //

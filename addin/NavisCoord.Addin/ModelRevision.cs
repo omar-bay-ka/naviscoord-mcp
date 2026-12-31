@@ -7,11 +7,12 @@ namespace NavisCoord
     {
         private Document _document;
         private string _epoch = Guid.NewGuid().ToString("N");
-        private long _model, _selection, _sets, _grids, _hyperlinks;
+        private long _model, _selection, _sets, _grids, _hyperlinks, _documentEdits;
         public long Selection => _selection;
         public long Sets => _sets;
         public long Grids => _grids;
         public long Hyperlinks => _hyperlinks;
+        public long DocumentEdits => _documentEdits;
 
         internal static void ValidateReference(ModelRevision revision, Document doc, SectionArguments args)
         {
@@ -48,6 +49,8 @@ namespace NavisCoord
                 doc.ActiveSheetChanged += ModelChanged;
                 doc.UnitsChanged += ModelChanged;
                 doc.FilesUpdated += ModelChanged;
+                doc.SavedViewpoints.Changed += DocumentEdited;
+                doc.CurrentComments.Changed += DocumentEdited;
                 doc.CurrentSelection.Changed += SelectionChanged;
                 doc.SelectionSets.Changed += SetsChanged;
                 doc.Grids.Changed += GridsChanged;
@@ -62,6 +65,8 @@ namespace NavisCoord
                 doc.ActiveSheetChanged -= ModelChanged;
                 doc.UnitsChanged -= ModelChanged;
                 doc.FilesUpdated -= ModelChanged;
+                doc.SavedViewpoints.Changed -= DocumentEdited;
+                doc.CurrentComments.Changed -= DocumentEdited;
                 doc.CurrentSelection.Changed -= SelectionChanged;
                 doc.SelectionSets.Changed -= SetsChanged;
                 doc.Grids.Changed -= GridsChanged;
@@ -70,6 +75,7 @@ namespace NavisCoord
         }
 
         private void ModelChanged(object sender, EventArgs args) { _model++; }
+        private void DocumentEdited(object sender, EventArgs args) { _documentEdits++; }
         private void SelectionChanged(object sender, EventArgs args) { _selection++; }
         private void SetsChanged(object sender, EventArgs args) { _sets++; }
         private void GridsChanged(object sender, EventArgs args) { _grids++; }

@@ -1,8 +1,807 @@
 # NavisCoord tool reference
 
-167 tools generated from the registered server. Names and input schemas are authoritative.
+188 tools generated from the registered server. Names and input schemas are authoritative.
 
 Document mutations check the intended document fingerprint. Where a tool exposes `dry_run`, inspect the preview before execution.
+
+## `navis_acc_documents`
+
+Browse configured Autodesk projects and folders, or compare verified staged and provider versions.
+
+```json
+{
+  "$defs": {
+    "DocumentQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "operation": {
+          "enum": [
+            "list_projects",
+            "browse",
+            "versions",
+            "compare_versions"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "project_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Project Id"
+        },
+        "folder_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Folder Id"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "version_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version Id"
+        },
+        "local_path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Local Path"
+        },
+        "page": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Page",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connection_id",
+        "operation"
+      ],
+      "title": "DocumentQuery",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "$ref": "#/$defs/DocumentQuery"
+    }
+  },
+  "required": [
+    "request"
+  ],
+  "title": "navis_acc_documentsArguments",
+  "type": "object"
+}
+```
+
+## `navis_acc_download_model`
+
+Stage one authorized version, verify the downloaded file, and record its source lineage.
+
+```json
+{
+  "$defs": {
+    "Download": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "project_id": {
+          "minLength": 1,
+          "title": "Project Id",
+          "type": "string"
+        },
+        "item_id": {
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "version_id": {
+          "minLength": 1,
+          "title": "Version Id",
+          "type": "string"
+        },
+        "destination": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Destination",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_id",
+        "project_id",
+        "item_id",
+        "version_id",
+        "destination"
+      ],
+      "title": "Download",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "$ref": "#/$defs/Download"
+    },
+    "run_async": {
+      "default": true,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "request"
+  ],
+  "title": "navis_acc_download_modelArguments",
+  "type": "object"
+}
+```
+
+## `navis_acc_manage_issues`
+
+Inspect issue proposals or apply approved creation and additive comments on a configured Forma connection.
+
+```json
+{
+  "$defs": {
+    "IssueProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "local_project": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Local Project",
+          "type": "string"
+        },
+        "remote": {
+          "$ref": "#/$defs/IssueQuery"
+        },
+        "operation": {
+          "enum": [
+            "create",
+            "update",
+            "sync"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "maxItems": 50,
+          "title": "Issues",
+          "type": "array"
+        },
+        "publish_intent": {
+          "default": false,
+          "title": "Publish Intent",
+          "type": "boolean"
+        },
+        "issue_type_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue Type Id"
+        },
+        "issue_subtype_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue Subtype Id"
+        },
+        "requested_status": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requested Status"
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "maxLength": 3000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comment"
+        },
+        "direction": {
+          "default": "push",
+          "enum": [
+            "pull",
+            "push"
+          ],
+          "title": "Direction",
+          "type": "string"
+        }
+      },
+      "required": [
+        "local_project",
+        "remote",
+        "operation"
+      ],
+      "title": "IssueProposal",
+      "type": "object"
+    },
+    "IssueQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "project_id": {
+          "minLength": 1,
+          "title": "Project Id",
+          "type": "string"
+        },
+        "issue_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue Id"
+        },
+        "page_size": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Page Size",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connection_id",
+        "project_id"
+      ],
+      "title": "IssueQuery",
+      "type": "object"
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IssueProposal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mode": {
+      "default": "inspect",
+      "enum": [
+        "inspect",
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    }
+  },
+  "title": "navis_acc_manage_issuesArguments",
+  "type": "object"
+}
+```
+
+## `navis_acc_publish_deliverables`
+
+Inspect delivery intent or upload approved documents and explicit versions through a configured Forma connection.
+
+```json
+{
+  "$defs": {
+    "Delivery": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "project_id": {
+          "minLength": 1,
+          "title": "Project Id",
+          "type": "string"
+        },
+        "folder_id": {
+          "minLength": 1,
+          "title": "Folder Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "new_document",
+            "new_version"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "expected_latest_version": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Latest Version"
+        },
+        "paths": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "connection_id",
+        "project_id",
+        "folder_id",
+        "mode",
+        "paths"
+      ],
+      "title": "Delivery",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Delivery"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mode": {
+      "default": "inspect",
+      "enum": [
+        "inspect",
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "run_async": {
+      "default": true,
+      "title": "Run Async",
+      "type": "boolean"
+    }
+  },
+  "title": "navis_acc_publish_deliverablesArguments",
+  "type": "object"
+}
+```
+
+## `navis_acc_query_coordination`
+
+Read cloud coordination space model sets, selected versions, and available clash test summaries.
+
+```json
+{
+  "$defs": {
+    "CoordinationQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "project_id": {
+          "minLength": 1,
+          "title": "Project Id",
+          "type": "string"
+        },
+        "model_set_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Set Id"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "clashes": {
+          "default": false,
+          "title": "Clashes",
+          "type": "boolean"
+        },
+        "continuation": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Continuation"
+        }
+      },
+      "required": [
+        "connection_id",
+        "project_id"
+      ],
+      "title": "CoordinationQuery",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "$ref": "#/$defs/CoordinationQuery"
+    }
+  },
+  "required": [
+    "request"
+  ],
+  "title": "navis_acc_query_coordinationArguments",
+  "type": "object"
+}
+```
+
+## `navis_acc_query_issues`
+
+Read issues using the configured Forma or BIM 360 project API.
+
+```json
+{
+  "$defs": {
+    "IssueQuery": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Connection Id",
+          "type": "string"
+        },
+        "project_id": {
+          "minLength": 1,
+          "title": "Project Id",
+          "type": "string"
+        },
+        "issue_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue Id"
+        },
+        "page_size": {
+          "default": 50,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Page Size",
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connection_id",
+        "project_id"
+      ],
+      "title": "IssueQuery",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "request": {
+      "$ref": "#/$defs/IssueQuery"
+    }
+  },
+  "required": [
+    "request"
+  ],
+  "title": "navis_acc_query_issuesArguments",
+  "type": "object"
+}
+```
 
 ## `navis_analysis_export`
 
@@ -10,13 +809,63 @@ Export an engineering result with provenance and evidence to an authorized JSON,
 
 ```json
 {
+  "$defs": {
+    "Dataset": {
+      "additionalProperties": false,
+      "properties": {
+        "submission_revision": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Submission Revision",
+          "type": "string"
+        },
+        "result_ids": {
+          "items": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Result Ids",
+          "type": "array"
+        },
+        "include_review_issues": {
+          "default": true,
+          "title": "Include Review Issues",
+          "type": "boolean"
+        },
+        "include_links": {
+          "default": true,
+          "title": "Include Links",
+          "type": "boolean"
+        },
+        "include_handoff_returns": {
+          "default": true,
+          "title": "Include Handoff Returns",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "submission_revision"
+      ],
+      "title": "Dataset",
+      "type": "object"
+    }
+  },
   "properties": {
     "result_id": {
-      "pattern": "^[0-9a-f]{32}$",
-      "title": "Result Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Id"
     },
     "path": {
+      "default": "",
       "title": "Path",
       "type": "string"
     },
@@ -47,12 +896,19 @@ Export an engineering result with provenance and evidence to an authorized JSON,
       ],
       "default": null,
       "title": "Project Id"
+    },
+    "dataset": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Dataset"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
-  "required": [
-    "result_id",
-    "path"
-  ],
   "title": "navis_analysis_exportArguments",
   "type": "object"
 }
@@ -64,7 +920,79 @@ Lee la revisión del documento; identifica si el análisis cacheado necesita rep
 
 ```json
 {
-  "properties": {},
+  "$defs": {
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Project Id"
+    },
+    "result_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Ids"
+    }
+  },
   "title": "navis_analysis_stateArguments",
   "type": "object"
 }
@@ -5299,6 +6227,198 @@ No modifica nada.
     }
   },
   "title": "navis_audit_modelsArguments",
+  "type": "object"
+}
+```
+
+## `navis_bcf_sync`
+
+Inspect topics or preview and approve a pull into the local review register, preserving local review decisions.
+
+```json
+{
+  "$defs": {
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "connection_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Connection Id",
+      "type": "string"
+    },
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "remote_project_id": {
+      "minLength": 1,
+      "title": "Remote Project Id",
+      "type": "string"
+    },
+    "direction": {
+      "enum": [
+        "pull",
+        "push"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "topic_guid": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Topic Guid"
+    },
+    "mode": {
+      "default": "inspect",
+      "enum": [
+        "inspect",
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "submission_revision": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submission Revision"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "issue": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ref"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "topic_type": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Topic Type"
+    },
+    "topic_status": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Topic Status"
+    }
+  },
+  "required": [
+    "connection_id",
+    "project_id",
+    "remote_project_id",
+    "direction"
+  ],
+  "title": "navis_bcf_syncArguments",
   "type": "object"
 }
 ```
@@ -14477,6 +15597,545 @@ un grupo lleno de ductos es ventilación se llame como se llame.
 }
 ```
 
+## `navis_document_get_info`
+
+Read the Phase 5 document generation, file format, dirty state, model revision, and operation limits.
+
+```json
+{
+  "properties": {
+    "target_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Id"
+    }
+  },
+  "title": "navis_document_get_infoArguments",
+  "type": "object"
+}
+```
+
+## `navis_document_manage`
+
+Preview open or creation in one pinned session. Apply via a job after handling any unsaved work explicitly.
+
+```json
+{
+  "$defs": {
+    "Apply": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "idempotency_key"
+      ],
+      "title": "Apply",
+      "type": "object"
+    },
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approval_summary": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Approval Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "approval_id",
+        "approval_summary"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "Create": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "create",
+          "title": "Operation",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Files",
+          "type": "array"
+        },
+        "replace_open": {
+          "default": false,
+          "title": "Replace Open",
+          "type": "boolean"
+        },
+        "discard_unsaved": {
+          "default": false,
+          "title": "Discard Unsaved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation",
+        "path"
+      ],
+      "title": "Create",
+      "type": "object"
+    },
+    "Open": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "open",
+          "title": "Operation",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "replace_open": {
+          "default": false,
+          "title": "Replace Open",
+          "type": "boolean"
+        },
+        "discard_unsaved": {
+          "default": false,
+          "title": "Discard Unsaved",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation",
+        "path"
+      ],
+      "title": "Open",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "mode": {
+      "default": "preview",
+      "enum": [
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "create": "#/$defs/Create",
+              "open": "#/$defs/Open"
+            },
+            "propertyName": "operation"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Open"
+            },
+            {
+              "$ref": "#/$defs/Create"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request"
+    },
+    "apply": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Apply"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id",
+    "scope"
+  ],
+  "title": "navis_document_manageArguments",
+  "type": "object"
+}
+```
+
+## `navis_document_publish`
+
+Preview publication options and require the project operator's decision before native NWD publication.
+
+```json
+{
+  "$defs": {
+    "Apply": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "idempotency_key"
+      ],
+      "title": "Apply",
+      "type": "object"
+    },
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approval_summary": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Approval Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "approval_id",
+        "approval_summary"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "Publish": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        },
+        "comments": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comments"
+        },
+        "file_version": {
+          "default": "Current",
+          "minLength": 1,
+          "title": "File Version",
+          "type": "string"
+        },
+        "exclude_hidden": {
+          "default": false,
+          "title": "Exclude Hidden",
+          "type": "boolean"
+        },
+        "embed_xrefs": {
+          "default": true,
+          "title": "Embed Xrefs",
+          "type": "boolean"
+        },
+        "allow_resave": {
+          "default": true,
+          "title": "Allow Resave",
+          "type": "boolean"
+        },
+        "prevent_property_export": {
+          "default": false,
+          "title": "Prevent Property Export",
+          "type": "boolean"
+        },
+        "readiness_manifest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Publish",
+      "type": "object"
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "mode": {
+      "default": "preview",
+      "enum": [
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Publish"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "apply": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Apply"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id",
+    "scope"
+  ],
+  "title": "navis_document_publishArguments",
+  "type": "object"
+}
+```
+
 ## `navis_evaluate_set`
 
 Evaluate current membership without changing selection. A complete result_ref covers every page.
@@ -14975,6 +16634,909 @@ Preview replacing each selected node with related hierarchy nodes. Unresolved ma
     }
   },
   "title": "navis_expand_selectionArguments",
+  "type": "object"
+}
+```
+
+## `navis_external_connections`
+
+Inspect configuration, authorization evidence, project scopes, and enabled operations.
+
+```json
+{
+  "properties": {
+    "connection_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Connection Id"
+    },
+    "probe": {
+      "default": false,
+      "title": "Probe",
+      "type": "boolean"
+    }
+  },
+  "title": "navis_external_connectionsArguments",
+  "type": "object"
+}
+```
+
+## `navis_federation_manage`
+
+Inspect sources or preview and apply a capability-gated federation change. Refresh acts on the full document.
+
+```json
+{
+  "$defs": {
+    "Append": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "append",
+          "title": "Operation",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Files",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "files"
+      ],
+      "title": "Append",
+      "type": "object"
+    },
+    "Apply": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "idempotency_key"
+      ],
+      "title": "Apply",
+      "type": "object"
+    },
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approval_summary": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Approval Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "approval_id",
+        "approval_summary"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "Merge": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "merge",
+          "title": "Operation",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "inspection_target": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inspection Target"
+        }
+      },
+      "required": [
+        "operation",
+        "path"
+      ],
+      "title": "Merge",
+      "type": "object"
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    },
+    "ReferenceMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "referring_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Referring Path",
+          "type": "string"
+        },
+        "original_reference": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Original Reference",
+          "type": "string"
+        },
+        "new_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "New Path",
+          "type": "string"
+        },
+        "expected_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Sha256"
+        }
+      },
+      "required": [
+        "referring_path",
+        "original_reference",
+        "new_path"
+      ],
+      "title": "ReferenceMapping",
+      "type": "object"
+    },
+    "Refresh": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "refresh",
+          "title": "Operation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "title": "Refresh",
+      "type": "object"
+    },
+    "Relink": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "relink",
+          "title": "Operation",
+          "type": "string"
+        },
+        "mappings": {
+          "items": {
+            "$ref": "#/$defs/ReferenceMapping"
+          },
+          "maxItems": 100,
+          "title": "Mappings",
+          "type": "array"
+        },
+        "approved_search_roots": {
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Approved Search Roots",
+          "type": "array"
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Path"
+        },
+        "destination": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destination"
+        },
+        "replace_open": {
+          "default": false,
+          "title": "Replace Open",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation"
+      ],
+      "title": "Relink",
+      "type": "object"
+    },
+    "Remove": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "remove",
+          "title": "Operation",
+          "type": "string"
+        },
+        "model_guids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Model Guids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "model_guids"
+      ],
+      "title": "Remove",
+      "type": "object"
+    },
+    "Replace": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "replace",
+          "title": "Operation",
+          "type": "string"
+        },
+        "model_guid": {
+          "minLength": 1,
+          "title": "Model Guid",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "model_guid",
+        "path"
+      ],
+      "title": "Replace",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "mode": {
+      "default": "inspect",
+      "enum": [
+        "inspect",
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "append": "#/$defs/Append",
+              "merge": "#/$defs/Merge",
+              "refresh": "#/$defs/Refresh",
+              "relink": "#/$defs/Relink",
+              "remove": "#/$defs/Remove",
+              "replace": "#/$defs/Replace"
+            },
+            "propertyName": "operation"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Append"
+            },
+            {
+              "$ref": "#/$defs/Refresh"
+            },
+            {
+              "$ref": "#/$defs/Remove"
+            },
+            {
+              "$ref": "#/$defs/Replace"
+            },
+            {
+              "$ref": "#/$defs/Relink"
+            },
+            {
+              "$ref": "#/$defs/Merge"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request"
+    },
+    "apply": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Apply"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "baseline_manifest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ref"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id",
+    "scope"
+  ],
+  "title": "navis_federation_manageArguments",
+  "type": "object"
+}
+```
+
+## `navis_federation_manifest`
+
+Store versioned federation expectations and compare them with a pinned inventory. Import changes the register only.
+
+```json
+{
+  "$defs": {
+    "Manifest": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "naviscoord.federation/1",
+          "default": "naviscoord.federation/1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 1000,
+          "title": "Sources",
+          "type": "array"
+        },
+        "expected_disciplines": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Expected Disciplines",
+          "type": "array"
+        },
+        "name_pattern": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name Pattern"
+        },
+        "matrix_tolerance": {
+          "default": 1e-08,
+          "minimum": 0,
+          "title": "Matrix Tolerance",
+          "type": "number"
+        }
+      },
+      "required": [
+        "sources"
+      ],
+      "title": "Manifest",
+      "type": "object"
+    },
+    "ManifestRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "manifest_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Manifest Id",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "expected_version": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "manifest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Manifest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "manifest_id"
+      ],
+      "title": "ManifestRequest",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "source_guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Guid"
+        },
+        "discipline": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discipline"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "units": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Units"
+        },
+        "native_transform": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Transform"
+        },
+        "external_connection_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Connection Id"
+        },
+        "external_document_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Document Id"
+        },
+        "external_version_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Version Id"
+        }
+      },
+      "required": [
+        "source_id"
+      ],
+      "title": "Source",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "operation": {
+      "default": "list",
+      "enum": [
+        "list",
+        "inspect",
+        "export",
+        "preview_import",
+        "apply_import",
+        "compare",
+        "validate",
+        "propose_changes"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ManifestRequest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "navis_federation_manifestArguments",
   "type": "object"
 }
 ```
@@ -19813,10 +22375,128 @@ La carpeta se resuelve contra la política de salida (navis_output_policy).
 
 ```json
 {
+  "$defs": {
+    "HandoffItem": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "issue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ref"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence_result": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Result"
+        },
+        "evidence_row": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Row"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "HandoffItem",
+      "type": "object"
+    },
+    "HandoffRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "submission_revision": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Submission Revision",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/HandoffItem"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "project_id",
+        "submission_revision",
+        "items"
+      ],
+      "title": "HandoffRequest",
+      "type": "object"
+    },
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    }
+  },
   "properties": {
     "directory": {
       "title": "Directory",
       "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HandoffRequest"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
@@ -19869,6 +22549,874 @@ al argumento que lo causó.
     }
   },
   "title": "navis_hotspotsArguments",
+  "type": "object"
+}
+```
+
+## `navis_integration_manage_links`
+
+Read or edit native and project-register links. Treat external references as inert metadata.
+
+```json
+{
+  "$defs": {
+    "Apply": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "idempotency_key"
+      ],
+      "title": "Apply",
+      "type": "object"
+    },
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approval_summary": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Approval Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "approval_id",
+        "approval_summary"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "link_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "drawing",
+            "specification",
+            "managed_document",
+            "issue",
+            "asset",
+            "url"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "item_identity": {
+          "minLength": 1,
+          "title": "Item Identity",
+          "type": "string"
+        },
+        "reference": {
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "expected_version": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Expected Version",
+          "type": "integer"
+        },
+        "remove": {
+          "default": false,
+          "title": "Remove",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "link_id",
+        "kind",
+        "source_id",
+        "item_identity",
+        "reference"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "NativeLink": {
+      "additionalProperties": false,
+      "properties": {
+        "path_id": {
+          "minLength": 1,
+          "title": "Path Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "create",
+            "update",
+            "remove"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "link_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link Id"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "path_id",
+        "action"
+      ],
+      "title": "NativeLink",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "operation": {
+      "default": "list",
+      "enum": [
+        "list",
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Link"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "source_id": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Id"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "native_path_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Native Path Id"
+    },
+    "native_request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NativeLink"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "native_apply": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Apply"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "navis_integration_manage_linksArguments",
+  "type": "object"
+}
+```
+
+## `navis_integration_reconcile_handoff`
+
+Import returned work against the original handoff. Preserve external claims for subsequent engineering review.
+
+```json
+{
+  "$defs": {
+    "Return": {
+      "additionalProperties": false,
+      "properties": {
+        "original_handoff_path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Original Handoff Path",
+          "type": "string"
+        },
+        "handoff_id": {
+          "minLength": 1,
+          "title": "Handoff Id",
+          "type": "string"
+        },
+        "work_items": {
+          "items": {
+            "$ref": "#/$defs/ReturnedItem"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Work Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "original_handoff_path",
+        "handoff_id",
+        "work_items"
+      ],
+      "title": "Return",
+      "type": "object"
+    },
+    "ReturnedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "work_item_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Work Item Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "unresolved",
+            "partial",
+            "rejected",
+            "deferred"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "updated_source_revision": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Updated Source Revision"
+        },
+        "external_issue_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Issue Id"
+        },
+        "current_path_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Path Id"
+        },
+        "expected_source_model_guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Source Model Guid"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "required": [
+        "work_item_id",
+        "status"
+      ],
+      "title": "ReturnedItem",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "operation": {
+      "default": "preview",
+      "enum": [
+        "preview",
+        "apply"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Return"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "navis_integration_reconcile_handoffArguments",
+  "type": "object"
+}
+```
+
+## `navis_integration_resolve_source`
+
+Return observed authoring identifiers and their provenance. Optional uniqueness verification is source-scoped.
+
+```json
+{
+  "$defs": {
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "path_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Path Ids",
+      "type": "array"
+    },
+    "mappings": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/PropertyBinding"
+          },
+          "propertyNames": {
+            "enum": [
+              "discipline",
+              "category",
+              "building",
+              "zone",
+              "level",
+              "grid",
+              "room",
+              "system",
+              "assembly",
+              "family",
+              "type",
+              "source_model",
+              "classification",
+              "revit_unique_id",
+              "ifc_global_id",
+              "revit_element_id",
+              "autocad_handle"
+            ]
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mappings"
+    },
+    "verify_uniqueness": {
+      "default": false,
+      "title": "Verify Uniqueness",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "scope",
+    "path_ids"
+  ],
+  "title": "navis_integration_resolve_sourceArguments",
+  "type": "object"
+}
+```
+
+## `navis_integration_switchback`
+
+Resolve navigation targets and produce a structured handoff when no authorized application adapter is available.
+
+```json
+{
+  "$defs": {
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "path_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Path Ids",
+      "type": "array"
+    },
+    "destination_application": {
+      "minLength": 1,
+      "title": "Destination Application",
+      "type": "string"
+    },
+    "mappings": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/PropertyBinding"
+          },
+          "propertyNames": {
+            "enum": [
+              "discipline",
+              "category",
+              "building",
+              "zone",
+              "level",
+              "grid",
+              "room",
+              "system",
+              "assembly",
+              "family",
+              "type",
+              "source_model",
+              "classification",
+              "revit_unique_id",
+              "ifc_global_id",
+              "revit_element_id",
+              "autocad_handle"
+            ]
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mappings"
+    }
+  },
+  "required": [
+    "scope",
+    "path_ids",
+    "destination_application"
+  ],
+  "title": "navis_integration_switchbackArguments",
   "type": "object"
 }
 ```
@@ -22179,6 +25727,29 @@ evidencia en lugar de adivinar por el nombre del archivo.
 
 ```json
 {
+  "$defs": {
+    "Ref": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "Ref",
+      "type": "object"
+    }
+  },
   "properties": {
     "project_id": {
       "anyOf": [
@@ -22205,6 +25776,68 @@ evidencia en lugar de adivinar por el nombre del archivo.
       ],
       "default": null,
       "title": "Submission Revision"
+    },
+    "detailed": {
+      "default": false,
+      "title": "Detailed",
+      "type": "boolean"
+    },
+    "target_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Id"
+    },
+    "include_hash": {
+      "default": false,
+      "title": "Include Hash",
+      "type": "boolean"
+    },
+    "offset": {
+      "default": 0,
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Offset",
+      "type": "integer"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 200,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "expected_model_revision": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Model Revision"
+    },
+    "manifest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ref"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "title": "navis_model_censusArguments",
@@ -25733,6 +29366,53 @@ Generate a report with an approved template and stored model, validation, review
           "default": null,
           "title": "Status"
         },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "validation",
+                "measurement",
+                "clash",
+                "revision",
+                "quantity",
+                "bcf"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Priority"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Id"
+        },
         "requirement_id": {
           "anyOf": [
             {
@@ -28250,6 +31930,17 @@ Exchange local BCF XML 3.0 topics, comments, cameras, snapshots and verified IFC
           ],
           "default": null
         },
+        "ifc_global_id_binding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PropertyBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "confirm_aligned_ifc_frame": {
           "default": false,
           "title": "Confirm Aligned Ifc Frame",
@@ -28321,6 +32012,65 @@ Exchange local BCF XML 3.0 topics, comments, cameras, snapshots and verified IFC
         "scope"
       ],
       "title": "LiveScope",
+      "type": "object"
+    },
+    "PropertyBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "const": "property",
+          "default": "property",
+          "title": "Field",
+          "type": "string"
+        },
+        "category_name": {
+          "minLength": 1,
+          "title": "Category Name",
+          "type": "string"
+        },
+        "property_name": {
+          "minLength": 1,
+          "title": "Property Name",
+          "type": "string"
+        },
+        "name_mode": {
+          "default": "internal",
+          "enum": [
+            "internal",
+            "display"
+          ],
+          "title": "Name Mode",
+          "type": "string"
+        },
+        "scope": {
+          "default": "item",
+          "enum": [
+            "item",
+            "item_or_ancestor"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_unit": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For native measurements, the verified unit of the raw property value.",
+          "title": "Source Unit"
+        }
+      },
+      "required": [
+        "category_name",
+        "property_name"
+      ],
+      "title": "PropertyBinding",
       "type": "object"
     },
     "Scope": {
@@ -29076,6 +32826,19 @@ Preview or apply issue creation, finding publication and workflow changes. Reque
           "default": null,
           "title": "Assignee"
         },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due Date"
+        },
         "source": {
           "default": "manual",
           "enum": [
@@ -29252,6 +33015,19 @@ Preview or apply issue creation, finding publication and workflow changes. Reque
           ],
           "default": null,
           "title": "Assignee"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due Date"
         },
         "status": {
           "anyOf": [
@@ -29761,6 +33537,53 @@ Find review issues, comments, history and linked evidence, or create an exportab
           ],
           "default": null,
           "title": "Status"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "validation",
+                "measurement",
+                "clash",
+                "revision",
+                "quantity",
+                "bcf"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Priority"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Id"
         },
         "requirement_id": {
           "anyOf": [
@@ -37630,6 +41453,1215 @@ Torre B. Los ids salen de navis_sessions.
     "target_id"
   ],
   "title": "navis_targetArguments",
+  "type": "object"
+}
+```
+
+## `navis_transform_alignment`
+
+Compare frame axes and trusted control points, or fit a proposed transform with residuals and coverage.
+
+```json
+{
+  "$defs": {
+    "Alignment": {
+      "additionalProperties": false,
+      "properties": {
+        "moving_frame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "trusted_frame": {
+          "$ref": "#/$defs/Frame"
+        },
+        "controls": {
+          "items": {
+            "$ref": "#/$defs/Control"
+          },
+          "maxItems": 1000,
+          "title": "Controls",
+          "type": "array"
+        },
+        "mode": {
+          "default": "rigid",
+          "enum": [
+            "translation",
+            "rigid",
+            "similarity"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "allow_scale": {
+          "default": false,
+          "title": "Allow Scale",
+          "type": "boolean"
+        },
+        "tolerance_m": {
+          "exclusiveMinimum": 0,
+          "title": "Tolerance M",
+          "type": "number"
+        }
+      },
+      "required": [
+        "moving_frame",
+        "trusted_frame",
+        "tolerance_m"
+      ],
+      "title": "Alignment",
+      "type": "object"
+    },
+    "Control": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "moving": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Moving",
+          "type": "array"
+        },
+        "trusted": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Trusted",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "moving",
+        "trusted"
+      ],
+      "title": "Control",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "federation_world",
+            "source_model",
+            "registered"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Guid"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "affine_to_world_metres": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affine To World Metres"
+        },
+        "unit_to_metre": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit To Metre"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "operation": {
+      "enum": [
+        "check",
+        "propose"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "request": {
+      "$ref": "#/$defs/Alignment"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "operation",
+    "request"
+  ],
+  "title": "navis_transform_alignmentArguments",
+  "type": "object"
+}
+```
+
+## `navis_transform_convert_coordinates`
+
+Convert points, vectors, or normalized directions using explicitly calibrated or verified native frames.
+
+```json
+{
+  "$defs": {
+    "Conversion": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "point",
+            "vector",
+            "direction"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Value",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "title": "Conversion",
+      "type": "object"
+    },
+    "Frame": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "federation_world",
+            "source_model",
+            "registered"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "model_guid": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Guid"
+        },
+        "frame_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frame Id"
+        },
+        "affine_to_world_metres": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affine To World Metres"
+        },
+        "unit_to_metre": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit To Metre"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Frame",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "source": {
+      "$ref": "#/$defs/Frame"
+    },
+    "destination": {
+      "$ref": "#/$defs/Frame"
+    },
+    "conversions": {
+      "items": {
+        "$ref": "#/$defs/Conversion"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Conversions",
+      "type": "array"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Scope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "source",
+    "destination",
+    "conversions"
+  ],
+  "title": "navis_transform_convert_coordinatesArguments",
+  "type": "object"
+}
+```
+
+## `navis_transform_get_state`
+
+Read source-model transforms or original and effective transforms for revision-bound leaf geometry items.
+
+```json
+{
+  "$defs": {
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "model_guid": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Guid"
+    },
+    "path_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Ids"
+    }
+  },
+  "required": [
+    "scope"
+  ],
+  "title": "navis_transform_get_stateArguments",
+  "type": "object"
+}
+```
+
+## `navis_transform_manage`
+
+Preview a supported native placement edit. Apply after the project operator approves the same preview.
+
+```json
+{
+  "$defs": {
+    "Apply": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "idempotency_key"
+      ],
+      "title": "Apply",
+      "type": "object"
+    },
+    "Approval": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "approval_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approval_summary": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Approval Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id",
+        "approval_id",
+        "approval_summary"
+      ],
+      "title": "Approval",
+      "type": "object"
+    },
+    "ItemTransform": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "apply_items",
+          "title": "Operation",
+          "type": "string"
+        },
+        "path_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Path Ids",
+          "type": "array"
+        },
+        "native_transform": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Native Transform",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operation",
+        "path_ids",
+        "native_transform"
+      ],
+      "title": "ItemTransform",
+      "type": "object"
+    },
+    "ModelTransform": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "apply_model",
+          "title": "Operation",
+          "type": "string"
+        },
+        "model_guid": {
+          "minLength": 1,
+          "title": "Model Guid",
+          "type": "string"
+        },
+        "native_transform": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          ],
+          "title": "Native Transform",
+          "type": "array"
+        },
+        "units": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Units"
+        }
+      },
+      "required": [
+        "operation",
+        "model_guid",
+        "native_transform"
+      ],
+      "title": "ModelTransform",
+      "type": "object"
+    },
+    "Placement": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "place_model",
+          "title": "Operation",
+          "type": "string"
+        },
+        "model_guid": {
+          "minLength": 1,
+          "title": "Model Guid",
+          "type": "string"
+        },
+        "mode": {
+          "default": "relative",
+          "enum": [
+            "absolute",
+            "relative"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "translation_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Translation M",
+          "type": "array"
+        },
+        "rotation_axis": {
+          "default": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Rotation Axis",
+          "type": "array"
+        },
+        "rotation_degrees": {
+          "default": 0.0,
+          "title": "Rotation Degrees",
+          "type": "number"
+        },
+        "pivot_world_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Pivot World M",
+          "type": "array"
+        },
+        "uniform_scale": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Uniform Scale",
+          "type": "number"
+        },
+        "proposed_world_to_world_m": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                {
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proposed World To World M"
+        }
+      },
+      "required": [
+        "operation",
+        "model_guid"
+      ],
+      "title": "Placement",
+      "type": "object"
+    },
+    "Restore": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "restore",
+          "title": "Operation",
+          "type": "string"
+        },
+        "checkpoint_id": {
+          "minLength": 1,
+          "title": "Checkpoint Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "checkpoint_id"
+      ],
+      "title": "Restore",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Target Id",
+          "type": "string"
+        },
+        "expected_document_fingerprint": {
+          "pattern": "^(|[a-fA-F0-9]{16})$",
+          "title": "Expected Document Fingerprint",
+          "type": "string"
+        },
+        "expected_model_revision": {
+          "minLength": 1,
+          "title": "Expected Model Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "expected_document_fingerprint",
+        "expected_model_revision"
+      ],
+      "title": "Scope",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "project_id": {
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "mode": {
+      "default": "preview",
+      "enum": [
+        "preview",
+        "request_approval",
+        "read_approval",
+        "apply"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "request": {
+      "anyOf": [
+        {
+          "discriminator": {
+            "mapping": {
+              "apply_items": "#/$defs/ItemTransform",
+              "apply_model": "#/$defs/ModelTransform",
+              "place_model": "#/$defs/Placement",
+              "restore": "#/$defs/Restore"
+            },
+            "propertyName": "operation"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ModelTransform"
+            },
+            {
+              "$ref": "#/$defs/Placement"
+            },
+            {
+              "$ref": "#/$defs/Restore"
+            },
+            {
+              "$ref": "#/$defs/ItemTransform"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request"
+    },
+    "apply": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Apply"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Approval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "project_id",
+    "scope"
+  ],
+  "title": "navis_transform_manageArguments",
   "type": "object"
 }
 ```

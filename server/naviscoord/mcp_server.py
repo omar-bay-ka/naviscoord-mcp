@@ -67,6 +67,11 @@ from . import quality_review as review
 from . import quality_visual as review_visual
 from . import quality_reports as review_reports
 from . import quality_bcf as review_bcf
+from . import project_management as project
+from . import project_transforms as transforms
+from . import project_exchange as project_exchange
+from . import external_projects as external
+from . import external_writes
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -148,8 +153,7 @@ def _protocol_server(server: Any) -> Any:
 # que aceptan `idempotency_key` y las que fijan un valor de sesión. Repetir un
 # render o una corrida de clash no es idempotente y no se declara como tal.
 #
-# `openWorldHint=False` en todas: el dominio de estas tools es el documento
-# abierto en ESTA máquina. Nada de lo que hacen sale a internet.
+# Las herramientas que consultan proveedores declaran openWorldHint=True.
 #
 # El título viaja dentro de ToolAnnotations y no en el parámetro `title=` de
 # `mcp.tool()`, que solo existe en las versiones nuevas de la librería: el
@@ -158,17 +162,17 @@ def _protocol_server(server: Any) -> Any:
 # soportar.
 
 
-def _read_only(title: str) -> ToolAnnotations:
-    return ToolAnnotations(title=title, readOnlyHint=True, openWorldHint=False)
+def _read_only(title: str, *, external_provider: bool = False) -> ToolAnnotations:
+    return ToolAnnotations(title=title, readOnlyHint=True, openWorldHint=external_provider)
 
 
-def _additive(title: str, *, idempotent: bool = False) -> ToolAnnotations:
+def _additive(title: str, *, idempotent: bool = False, external_provider: bool = False) -> ToolAnnotations:
     return ToolAnnotations(
         title=title,
         readOnlyHint=False,
         destructiveHint=False,
         idempotentHint=idempotent,
-        openWorldHint=False,
+        openWorldHint=external_provider,
     )
 
 
@@ -566,13 +570,23 @@ def navis_capabilities(refresh: bool = False) -> dict[str, Any]:
 @mcp.tool(annotations=_read_only("Censo de la federación"))
 @_guard
 def navis_model_census(project_id: quality.Key | None = None,
-                       submission_revision: quality.Key | None = None) -> dict[str, Any]:
+                       submission_revision: quality.Key | None = None, detailed: bool = False,
+                       target_id: project.Target | None = None, include_hash: bool = False,
+                       offset: Annotated[int, Field(ge=0, le=10000)] = 0,
+                       limit: engineering_results.PageSize = 50,
+                       expected_model_revision: section.Name | None = None,
+                       manifest: quality.Ref | None = None) -> dict[str, Any]:
     """Inventario de la federación: archivos, tamaños e histograma de categorías.
 
     Úsalo antes de armar la matriz de tests. El histograma de categorías por
     archivo es lo que permite decidir la disciplina de cada modelo con
     evidencia en lugar de adivinar por el nombre del archivo.
     """
+    if detailed:
+        if offset and not expected_model_revision:
+            raise StateError("Continue the detailed inventory with its model revision.")
+        return project.info(STATE, target_id, offset=offset, limit=limit, include_hash=include_hash,
+                            expected_model_revision=expected_model_revision, manifest_project=project_id, manifest=manifest)
     if project_id is None and submission_revision is None:
         return STATE.bridge.census()
     session, capture = quality.observation_target(STATE, project_id, submission_revision)
@@ -3965,7 +3979,7 @@ def navis_select_issue(issue_id: str, expected_document_fingerprint: str = "") -
 
 @mcp.tool(annotations=_additive("Generar los artefactos de traspaso"))
 @_guard
-def navis_handoff(directory: str) -> dict[str, Any]:
+def navis_handoff(directory: str, request: project_exchange.HandoffRequest | None = None) -> dict[str, Any]:
     """Genera los artefactos que consumen las herramientas que consumen la coordinación.
 
     Escribe:
@@ -3982,6 +3996,8 @@ def navis_handoff(directory: str) -> dict[str, Any]:
 
     La carpeta se resuelve contra la política de salida (navis_output_policy).
     """
+    if request is not None:
+        return project_exchange.handoff(directory, request)
     result = STATE.require_fresh_result()
     if STATE.export is None:
         raise RuntimeError("No hay export en memoria. Corre navis_analyze primero.")
@@ -4032,8 +4048,15 @@ def navis_output_policy() -> dict[str, Any]:
 
 @mcp.tool(annotations=_read_only("Revisión del modelo y frescura del análisis"))
 @_guard
-def navis_analysis_state() -> dict[str, Any]:
+def navis_analysis_state(
+    scope: project.Scope | None = None, project_id: quality.Key | None = None,
+    result_ids: Annotated[list[engineering_results.ResultId], Field(max_length=100)] | None = None,
+) -> dict[str, Any]:
     """Lee la revisión del documento; identifica si el análisis cacheado necesita repetirse."""
+    if result_ids is not None:
+        if scope is None:
+            raise StateError("Supply the current document and model revision to classify stored evidence.")
+        return project.stored_freshness(STATE, project_id, scope, result_ids)
     current = STATE.bridge.analysis_state()
     return {**current, "analyzed_revision": STATE.analysis_revision,
             "fresh": bool(STATE.analysis_revision and current.get("analysis_revision") == STATE.analysis_revision)}
@@ -4342,10 +4365,16 @@ def navis_quantity_compare(baseline: quantity.TakeoffSource, current: quantity.T
 @mcp.tool(annotations=_destructive("Export engineering analysis evidence"))
 @_guard
 def navis_analysis_export(
-    result_id: engineering_results.ResultId, path: str, format: engineering_results.ExportFormat = "json",
-    overwrite: bool = False, project_id: quality.Key | None = None,
+    result_id: engineering_results.ResultId | None = None, path: str = "", format: engineering_results.ExportFormat = "json",
+    overwrite: bool = False, project_id: quality.Key | None = None, dataset: project_exchange.Dataset | None = None,
 ) -> dict[str, Any]:
     """Export an engineering result with provenance and evidence to an authorized JSON, CSV or XLSX file."""
+    if dataset is not None:
+        if result_id or not project_id:
+            raise StateError("Supply a project ID and dataset request without a separate result ID.")
+        return project_exchange.dataset(project_id, dataset, path, format, overwrite)
+    if not result_id:
+        raise StateError("Supply a result ID or a dataset request.")
     return engineering_results.export(result_id, path, format, overwrite, project_id)
 
 
@@ -4643,6 +4672,313 @@ def navis_review_exchange(
     if operation == "preview_import" and request:
         return review_bcf.preview_import(STATE, project_id, request)
     raise StateError("Supply an exchange request or an import preview plan ID.")
+
+
+ProjectMode = Literal["preview", "request_approval", "read_approval", "apply"]
+
+
+@mcp.tool(annotations=_read_only("Inspect the active coordination document"))
+@_guard
+def navis_document_get_info(target_id: project.Target | None = None) -> dict[str, Any]:
+    """Read the Phase 5 document generation, file format, dirty state, model revision, and operation limits."""
+    return project.info(STATE, target_id)
+
+
+@mcp.tool(annotations=_destructive("Open or create a coordination document"))
+@_guard
+def navis_document_manage(
+    project_id: quality.Key, scope: project.Scope, mode: ProjectMode = "preview",
+    request: project.DocumentRequest | None = None, apply: project.Apply | None = None,
+    approval: project.Approval | None = None,
+) -> dict[str, Any]:
+    """Preview open or creation in one pinned session. Apply via a job after handling any unsaved work explicitly."""
+    return project.native(STATE, project_id, scope, mode, operation=request.operation if request else None,
+                          request=request, apply=apply, approval=approval)
+
+
+@mcp.tool(annotations=_destructive("Inspect or change a model federation"))
+@_guard
+def navis_federation_manage(
+    project_id: quality.Key, scope: project.Scope, mode: Literal["inspect", "preview", "request_approval", "read_approval", "apply"] = "inspect",
+    request: project.FederationRequest | None = None, apply: project.Apply | None = None,
+    approval: project.Approval | None = None, baseline_manifest: quality.Ref | None = None,
+) -> dict[str, Any]:
+    """Inspect sources or preview and apply a capability-gated federation change. Refresh acts on the full document."""
+    if mode == "inspect":
+        if request is None or request.operation == "refresh":
+            return project.refresh_inspection(STATE, scope, baseline_manifest, project_id)
+        if isinstance(request, project.Relink):
+            return project.inspect_relink(STATE, scope, request)
+        return {"status": "inspected", "operation": request.operation, **project.inventory(STATE, scope)}
+    operation = request.operation if request else None
+    if mode == "preview" and isinstance(request, project.Merge):
+        request = project.inspect_merge(STATE, scope, request)
+    if mode == "preview" and isinstance(request, project.Relink):
+        request = project.prepare_relink(request)
+    return project.native(STATE, project_id, scope, mode, operation=operation,
+                          request=request, apply=apply, approval=approval)
+
+
+@mcp.tool(annotations=_additive("Manage expected project federation sources"))
+@_guard
+def navis_federation_manifest(
+    project_id: quality.Key,
+    operation: Literal["list", "inspect", "export", "preview_import", "apply_import", "compare", "validate", "propose_changes"] = "list",
+    request: project.ManifestRequest | None = None, scope: project.Scope | None = None,
+    plan_id: engineering_results.ResultId | None = None,
+) -> dict[str, Any]:
+    """Store versioned federation expectations and compare them with a pinned inventory. Import changes the register only."""
+    return project.manifest_tool(STATE, project_id, operation, request, scope, plan_id)
+
+
+@mcp.tool(annotations=_destructive("Publish a native NWD snapshot"))
+@_guard
+def navis_document_publish(
+    project_id: quality.Key, scope: project.Scope, mode: ProjectMode = "preview",
+    request: project.Publish | None = None, apply: project.Apply | None = None,
+    approval: project.Approval | None = None,
+) -> dict[str, Any]:
+    """Preview publication options and require the project operator's decision before native NWD publication."""
+    if mode == "preview" and request is not None and request.readiness_manifest is not None:
+        manifest = request.readiness_manifest
+        readiness = project.manifest_tool(STATE, project_id, "validate",
+                                         project.ManifestRequest(manifest_id=manifest.id, version=manifest.version),
+                                         scope, None)
+        if not readiness["coverage"]["loaded_inventory_complete"] or any(
+                row["severity"] == "error" for row in readiness["findings"]):
+            return {"status": "blocked", "error": "federation_not_ready", "readiness": readiness}
+    return project.native(STATE, project_id, scope, mode, operation="publish", request=request,
+                          apply=apply, approval=approval)
+
+
+@mcp.tool(annotations=_read_only("Read model transformation state"))
+@_guard
+def navis_transform_get_state(
+    scope: project.Scope, model_guid: section.Name | None = None,
+    path_ids: project_exchange.Paths | None = None,
+) -> dict[str, Any]:
+    """Read source-model transforms or original and effective transforms for revision-bound leaf geometry items."""
+    if path_ids:
+        if model_guid:
+            raise StateError("Select either a source model or explicit geometry item paths.")
+        return project.info(STATE, scope.target_id, limit=1, path_ids=path_ids,
+                            expected_document_fingerprint=scope.expected_document_fingerprint,
+                            expected_model_revision=scope.expected_model_revision)
+    result = project.inventory(STATE, scope)
+    if model_guid:
+        result["source_models"] = [model for model in result["source_models"]
+                                   if model["model_guid"].lower() == model_guid.lower()]
+        if not result["source_models"]:
+            raise StateError("The model GUID was not present in the observed federation.")
+    return result
+
+
+@mcp.tool(annotations=_read_only("Convert coordinates between explicit frames"))
+@_guard
+def navis_transform_convert_coordinates(
+    source: transforms.Frame, destination: transforms.Frame,
+    conversions: Annotated[list[transforms.Conversion], Field(min_length=1, max_length=1000)],
+    scope: project.Scope | None = None,
+) -> dict[str, Any]:
+    """Convert points, vectors, or normalized directions using explicitly calibrated or verified native frames."""
+    return transforms.convert(STATE, source, destination, conversions, scope)
+
+
+@mcp.tool(annotations=_read_only("Check or propose coordination model alignment"))
+@_guard
+def navis_transform_alignment(
+    operation: Literal["check", "propose"], request: transforms.Alignment, scope: project.Scope | None = None,
+) -> dict[str, Any]:
+    """Compare frame axes and trusted control points, or fit a proposed transform with residuals and coverage."""
+    return transforms.assess(STATE, operation, request, scope)
+
+
+@mcp.tool(annotations=_destructive("Preview, apply, or restore model placement"))
+@_guard
+def navis_transform_manage(
+    project_id: quality.Key, scope: project.Scope, mode: ProjectMode = "preview",
+    request: transforms.TransformRequest | None = None, apply: project.Apply | None = None,
+    approval: project.Approval | None = None,
+) -> dict[str, Any]:
+    """Preview a supported native placement edit. Apply after the project operator approves the same preview."""
+    if mode == "preview" and isinstance(request, transforms.Placement):
+        request = transforms.placed_model(STATE, scope, request)
+    return project.native(STATE, project_id, scope, mode, operation=request.operation if request else None,
+                          request=request, apply=apply, approval=approval)
+
+
+@mcp.tool(annotations=_read_only("Resolve an element to its authoring source"))
+@_guard
+def navis_integration_resolve_source(
+    scope: project.Scope, path_ids: project_exchange.Paths, mappings: interrogation.ContextMappings | None = None,
+    verify_uniqueness: bool = False,
+) -> dict[str, Any]:
+    """Return observed authoring identifiers and their provenance. Optional uniqueness verification is source-scoped."""
+    return project_exchange.resolve_source(STATE, scope, path_ids, mappings, unique=verify_uniqueness)
+
+
+@mcp.tool(annotations=_read_only("Prepare authoring application navigation"))
+@_guard
+def navis_integration_switchback(
+    scope: project.Scope, path_ids: project_exchange.Paths, destination_application: section.Name,
+    mappings: interrogation.ContextMappings | None = None,
+) -> dict[str, Any]:
+    """Resolve navigation targets and produce a structured handoff when no authorized application adapter is available."""
+    resolved = project_exchange.resolve_source(STATE, scope, path_ids, mappings, unique=True)
+    return {**resolved, "status": "handoff_ready", "destination_application": destination_application,
+            "requested_action": "navigate_or_select", "destination_verification": "adapter_unavailable"}
+
+
+@mcp.tool(annotations=_additive("Reconcile an external engineering handoff"))
+@_guard
+def navis_integration_reconcile_handoff(
+    project_id: quality.Key, operation: Literal["preview", "apply"] = "preview",
+    request: project_exchange.Return | None = None, plan_id: engineering_results.ResultId | None = None,
+    scope: project.Scope | None = None,
+) -> dict[str, Any]:
+    """Import returned work against the original handoff. Preserve external claims for subsequent engineering review."""
+    return project_exchange.reconcile(project_id, operation, request, plan_id, state=STATE, live_scope=scope)
+
+
+@mcp.tool(annotations=_destructive("Inspect or manage external coordination links"))
+@_guard
+def navis_integration_manage_links(
+    project_id: quality.Key, operation: Literal["list", "preview", "request_approval", "read_approval", "apply"] = "list",
+    request: project_exchange.Link | None = None, plan_id: engineering_results.ResultId | None = None,
+    source_id: quality.Key | None = None,
+    scope: project.Scope | None = None, native_path_id: section.Name | None = None,
+    native_request: project_exchange.NativeLink | None = None, native_apply: project.Apply | None = None,
+    approval: project.Approval | None = None,
+) -> dict[str, Any]:
+    """Read or edit native and project-register links. Treat external references as inert metadata."""
+    if scope is not None:
+        if operation == "list" and native_path_id:
+            return project.info(STATE, scope.target_id, limit=1, link_path_id=native_path_id,
+                                expected_document_fingerprint=scope.expected_document_fingerprint,
+                                expected_model_revision=scope.expected_model_revision)
+        return project.native(STATE, project_id, scope, operation, operation="edit_links", request=native_request,
+                              apply=native_apply, approval=approval)
+    return project_exchange.links(project_id, operation, request, plan_id, source_id)
+
+
+@mcp.tool(annotations=_read_only("Inspect configured external connections", external_provider=True))
+@_guard
+def navis_external_connections(connection_id: quality.Key | None = None, probe: bool = False) -> dict[str, Any]:
+    """Inspect configuration, authorization evidence, project scopes, and enabled operations."""
+    return external.status(connection_id, probe)
+
+
+@mcp.tool(annotations=_read_only("Browse Autodesk projects, documents, and versions", external_provider=True))
+@_guard
+def navis_acc_documents(request: external.DocumentQuery) -> dict[str, Any]:
+    """Browse configured Autodesk projects and folders, or compare verified staged and provider versions."""
+    return external.documents(request)
+
+
+@mcp.tool(annotations=_additive("Stage a selected Autodesk document version", external_provider=True))
+@_guard
+def navis_acc_download_model(request: external.Download, run_async: bool = True) -> dict[str, Any]:
+    """Stage one authorized version, verify the downloaded file, and record its source lineage."""
+    engineering_results.writes_allowed()
+    if run_async:
+        return engineering_results.JOBS.submit("acc_download_model", lambda _: external.download(request))
+    return external.download(request)
+
+
+@mcp.tool(annotations=_read_only("Query Autodesk project issues", external_provider=True))
+@_guard
+def navis_acc_query_issues(request: external.IssueQuery) -> dict[str, Any]:
+    """Read issues using the configured Forma or BIM 360 project API."""
+    return external.issue_query(request)
+
+
+@mcp.tool(annotations=_additive("Plan or create Autodesk issues", external_provider=True))
+@_guard
+def navis_acc_manage_issues(
+    request: external.IssueProposal | None = None,
+    mode: Literal["inspect", "preview", "request_approval", "read_approval", "apply"] = "inspect",
+    project_id: quality.Key | None = None, scope: project.Scope | None = None,
+    plan_id: engineering_results.ResultId | None = None,
+) -> dict[str, Any]:
+    """Inspect issue proposals or apply approved creation and additive comments on a configured Forma connection."""
+    if mode in {"inspect", "preview"} and request:
+        proposal = external_writes.issue_preview(request)
+        if mode == "preview" and proposal.get("write_support") == "configured_approval_required":
+            if scope is None or (project_id is not None and project_id != request.local_project):
+                raise StateError("Supply the current Navisworks scope and matching local review project.")
+            return external_writes.prepare(STATE, request.local_project, scope, "forma_create_issues", request, proposal)
+        return proposal
+    if mode in {"apply", "request_approval", "read_approval"} and project_id and plan_id and request is None:
+        return external_writes.execute(STATE, project_id, "forma_create_issues", mode, plan_id)
+    raise StateError("Supply an issue proposal or the local project and approved preview ID.")
+
+
+@mcp.tool(annotations=_read_only("Query cloud model coordination", external_provider=True))
+@_guard
+def navis_acc_query_coordination(request: external.CoordinationQuery) -> dict[str, Any]:
+    """Read cloud coordination space model sets, selected versions, and available clash test summaries."""
+    return external.coordination(request)
+
+
+@mcp.tool(annotations=_additive("Plan or upload approved artifacts to Autodesk", external_provider=True))
+@_guard
+def navis_acc_publish_deliverables(
+    request: external.Delivery | None = None,
+    mode: Literal["inspect", "preview", "request_approval", "read_approval", "apply"] = "inspect",
+    project_id: quality.Key | None = None, scope: project.Scope | None = None,
+    plan_id: engineering_results.ResultId | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Inspect delivery intent or upload approved documents and explicit versions through a configured Forma connection."""
+    if mode in {"inspect", "preview"} and request:
+        proposal = external.plan_delivery(request)
+        conn, _ = external.connection(request.connection_id, request.project_id)
+        upload_capability = "forma_upload_version" if request.mode == "new_version" else "forma_upload_new"
+        if conn.provider == "forma" and upload_capability in conn.write_operations:
+            proposal["write_support"] = "configured_approval_required"
+            if mode == "preview":
+                if not project_id or scope is None:
+                    raise StateError("Supply the local project and live document scope for operator approval.")
+                return external_writes.prepare(STATE, project_id, scope, "forma_upload_new", request, proposal)
+        return proposal
+    if mode in {"apply", "request_approval", "read_approval"} and project_id and plan_id and request is None:
+        if mode == "apply" and run_async:
+            engineering_results.writes_allowed()
+            return engineering_results.JOBS.submit("acc_upload_deliverables",
+                    lambda _: external_writes.execute(STATE, project_id, "forma_upload_new", mode, plan_id))
+        return external_writes.execute(STATE, project_id, "forma_upload_new", mode, plan_id)
+    raise StateError("Supply an upload proposal or the local project and approved preview ID.")
+
+
+@mcp.tool(annotations=_additive("Inspect or pull BCF server topic evidence", external_provider=True))
+@_guard
+def navis_bcf_sync(
+    connection_id: quality.Key, project_id: quality.Key, remote_project_id: section.Name,
+    direction: Literal["pull", "push"], topic_guid: section.Name | None = None,
+    mode: Literal["inspect", "preview", "request_approval", "read_approval", "apply"] = "inspect",
+    submission_revision: quality.Key | None = None, scope: project.Scope | None = None,
+    plan_id: engineering_results.ResultId | None = None, issue: quality.Ref | None = None,
+    topic_type: section.Name | None = None, topic_status: section.Name | None = None,
+) -> dict[str, Any]:
+    """Inspect topics or preview and approve a pull into the local review register, preserving local review decisions."""
+    if mode == "inspect":
+        return external.bcf_inspect(connection_id, project_id, remote_project_id, topic_guid, direction)
+    if mode == "preview" and direction == "push":
+        if not (issue and topic_type and topic_status and scope):
+            raise StateError("Select a local issue version, destination BCF type and status, and the current document.")
+        request = external.BcfPush(connection_id=connection_id, remote_project_id=remote_project_id,
+                                   issue=issue, topic_type=topic_type, topic_status=topic_status)
+        _, _, proposal = external.bcf_push_payload(project_id, request)
+        return external_writes.prepare(STATE, project_id, scope, "bcf_push", request, proposal)
+    if mode == "preview" and direction == "pull" and topic_guid and submission_revision and scope:
+        request = external.BcfPull(connection_id=connection_id, remote_project_id=remote_project_id,
+                                  topic_guid=topic_guid, submission_revision=submission_revision)
+        proposal = external.bcf_pull(project_id, request)
+        if proposal["status"] == "unchanged":
+            return proposal
+        return external_writes.prepare(STATE, project_id, scope, "bcf_pull", request, proposal)
+    if mode in {"apply", "request_approval", "read_approval"} and plan_id:
+        return external_writes.execute(STATE, project_id, "bcf_push" if direction == "push" else "bcf_pull", mode, plan_id)
+    raise StateError("Supply a revision-bound BCF topic or the approved pull preview ID.")
 
 
 def main() -> None:

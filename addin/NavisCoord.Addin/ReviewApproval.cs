@@ -50,7 +50,7 @@ namespace NavisCoord
                 {
                     args.Keys("proposal_id", "expected_document_fingerprint", "target_id", "project_id", "record_kind", "purpose", "summary");
                     var project = args.Text("project_id");
-                    var kind = args.Choice("record_kind", "", "requirement", "mapping", "waiver", "issue", "template");
+                    var kind = args.Choice("record_kind", "", "requirement", "mapping", "waiver", "issue", "template", "project_change");
                     var purpose = args.Choice("purpose", "", "approve", "revoke", "verify_resolution");
                     var summary = (string)args.Raw("summary");
                     if (string.IsNullOrWhiteSpace(summary) || summary.Length > 131072)
@@ -71,13 +71,29 @@ namespace NavisCoord
                             Summary = summary, Fingerprint = fingerprint, Expires = DateTime.UtcNow.AddHours(24) };
                     }
                 }
-                else args.Keys("proposal_id", "expected_document_fingerprint", "target_id");
+                else args.Keys("proposal_id", "expected_document_fingerprint", "target_id", "expected_summary");
                 if (!Proposals.TryGetValue(id, out var proposal) || proposal.Fingerprint != fingerprint)
                     throw new SectionException("approval_proposal_unavailable", "The proposal is unavailable in this session.");
+                if (!stage && args.Has("expected_summary") &&
+                    (!(args.Raw("expected_summary") is string requestedSummary) || proposal.Summary != requestedSummary ||
+                    proposal.Kind != "project_change" || !CanDecide(proposal.Project, Operator)))
+                    throw new SectionException("approval_proposal_conflict", "The recorded decision does not describe this exact project change.");
                 return new Dictionary<string, object> { ["proposal_id"] = id,
                     ["status"] = proposal.Decision == null ? "awaiting_operator" : "decided", ["decision"] = proposal.Decision };
             }
             catch (SectionException error) { return SpatialService.Failure(error); }
+        }
+
+        internal static Dictionary<string, object> ProjectDecision(string id, string project, string fingerprint, string summary)
+        {
+            Prune();
+            if (!Proposals.TryGetValue(id, out var proposal) || proposal.Kind != "project_change" ||
+                proposal.Project != project || proposal.Fingerprint != fingerprint || proposal.Summary != summary ||
+                proposal.Purpose != "approve" || proposal.Decision == null ||
+                Json.Str(proposal.Decision, "decision") != "approve" ||
+                !CanDecide(project, Json.Str(proposal.Decision, "operator")))
+                throw new SectionException("approval_required", "Approve the exact project preview in the NavisCoord Review dialog.");
+            return proposal.Decision;
         }
 
         internal static void Show()

@@ -316,7 +316,7 @@ class Bridge:
             "clash/manage_groups", "clash/manage_rules",
             "clash/apply_rules", "appearance/color_items", "appearance/reset", "workflow/configure", "workflow/run",
             "workflow/group_levels", "workflow/rules", "document/save", "document/save_as",
-            "document/close", "application/exit", "selection/change", "review/edit_comments", "review/approval_propose"}
+            "document/close", "application/exit", "selection/change", "review/edit_comments", "review/approval_propose", "project/apply"}
         operation = body_payload.get("route", "") if route == "job/submit" else route
         read_jobs = {"workflow/audit_models", "clash/export", "clash/native", "engineering/workbook", "section/query_items", "visibility/get_state",
                      "model/search_items", "model/interrogate", "model/spatial", "sets/evaluate", "review/comments"}

@@ -17,6 +17,16 @@ claude plugin validate .                     # manifiestos, contra el validador 
 
 Run `python -m pytest server/tests/test_engineering.py server/tests/test_mcp_surface.py` from the source environment. These tests cover point calculations, tessellated distance witnesses, closed-mesh volume, clearance evidence, portable revisions, takeoff coverage, and authorized exports.
 
+### Project management acceptance
+
+Run `python -m pytest server/tests/test_project_management.py server/tests/test_quality_review.py server/tests/test_mcp_surface.py` from the source environment. This covers the project MCP schemas, manifest versioning, transform units and matrix convention, alignment fits, source lineage checks, signed download handling, and uncertain-write receipts.
+
+Use the disposable visibility fixture described below, with `spatial_sets` as the second plugin argument. Copy `Architecture.nwc`, `MEP.nwc`, and `Structure.nwc` from the installed `Samples/Getting Started` directory into that fixture directory before launching it. Run `python scripts/project_acceptance.py <fixture-directory>`. The script pins the PID recorded by the fixture, verifies the expected STL sources, checks a mixed-unit transformed control point, saves a checkpoint, opens an NWC, creates an NWF, appends two sources, and verifies revision invalidation, idempotent replay, duplicate refusal, and the publication approval gate.
+
+Use a separate approved operator and provider fixture for publication, destructive edits, native transform writes, BCF API synchronization and Autodesk remote writes. Record actual readback and reopen evidence per host and provider before enabling those workflows for project data. [Project management setup](PROJECT-MANAGEMENT.md)
+
+### Engineering analysis live fixtures
+
 Use a disposable model with the source add-in for live checks. Submit captures for the intended target, poll with `navis_job_status`, and inspect coverage and evidence status before using the result. Mesh measurements are opt-in and describe the Navisworks tessellation. Bounding boxes provide clearance lower bounds. An empty Clash Detective run alone cannot establish compliance.
 
 On Manage 2026, open the installed `Samples/Quantification/Autodesk_Hospital_Sample.nwf` fixture to check the read-only workbook adapter. Inspect the summary, page the item, resource, and object tables, then request a row by ID to inspect the available variables. Export the captured result with `navis_analysis_export`.

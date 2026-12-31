@@ -478,6 +478,12 @@ namespace NavisCoord
                 return;
             }
 
+            if (route == ProjectManagement.PreviewRoute && Json.Str(payload, "target_id") != _sessionId)
+            {
+                TryRespond(context, HttpStatus.Conflict, Error("target_mismatch", "The preview belongs to a different Navisworks session."));
+                return;
+            }
+
             // RefreshSession rides along INSIDE the dispatched delegate rather
             // than after it. It reads Application.ActiveDocument, walks
             // doc.Models and asks for Units — Navisworks API calls, every one
@@ -780,6 +786,7 @@ namespace NavisCoord
                     TimeSpan.FromSeconds(20));
             var currentFingerprint = fingerprint.Ok ? fingerprint.Value : string.Empty;
             var pinned = interrogation || string.Equals(route, SpatialService.Route, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(route, ProjectManagement.ApplyRoute, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(route, "sets/evaluate", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(route, "sets/create", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(route, "sets/update", StringComparison.OrdinalIgnoreCase) ||
@@ -799,7 +806,8 @@ namespace NavisCoord
                 sessionId: _sessionId,
                 expectedFingerprint: currentFingerprint,
                 // Visibility replays are scoped to the live document epoch in the service.
-                idempotencyKey: route.StartsWith("visibility/", StringComparison.OrdinalIgnoreCase) || route == "selection/change"
+                idempotencyKey: route.StartsWith("visibility/", StringComparison.OrdinalIgnoreCase) || route == "selection/change" ||
+                    route == ProjectManagement.ApplyRoute
                     ? "" : Json.Str(body, "idempotency_key"),
                 // Frozen here, at admission. The job is judged by the profile
                 // it was accepted under, not by whatever is loaded when its
@@ -826,7 +834,9 @@ namespace NavisCoord
                             Autodesk.Navisworks.Api.Application.ActiveDocument);
                         var blocker = JobPreflight.Blocker(request, live, ProfileStore.ActiveChecksum());
                         if (blocker != null) return blocker;
-                        return handler(request.Payload, j);
+                        var result = handler(request.Payload, j);
+                        if (request.Route == ProjectManagement.ApplyRoute) RefreshSession();
+                        return result;
                     }, TimeSpan.FromMinutes(30));
                     if (outcome.Ok) return outcome.Value;
                     throw outcome.Error ?? new InvalidOperationException(

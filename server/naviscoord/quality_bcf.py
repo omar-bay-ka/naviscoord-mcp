@@ -18,11 +18,14 @@ from pydantic import Field
 
 from . import engineering_measure as measure
 from . import engineering_results as eng
+from . import interrogation_tools as interrogation
+from . import model_tools
 from . import quality_reports as reports
 from . import quality_review as review
 from . import quality_store as store
 from . import quality_visual as visual
 from .paths import default_export_root, policy
+from .project_management import input_policy
 from .section_tools import Contract
 from .state import StateError
 
@@ -37,6 +40,7 @@ class ExchangeRequest(Contract):
     submission_revision: store.Key
     issue_ids: list[store.Key] = Field(default_factory=list, max_length=200)
     live_scope: measure.LiveScope | None = None
+    ifc_global_id_binding: model_tools.PropertyBinding | None = None
     confirm_aligned_ifc_frame: bool = False
     overwrite: bool = False
 
@@ -116,6 +120,12 @@ def viewpoint_bytes(view_id, camera, ifc_ids, aspect):
         raise StateError("The BCF camera scale or field of view is unavailable.")
     element(cam, "ViewToWorldScale" if orthographic else "FieldOfView", scale)
     element(cam, "AspectRatio", aspect)
+    if camera.get("clipping_planes"):
+        clipping = element(root, "ClippingPlanes")
+        for plane in camera["clipping_planes"]:
+            node = element(clipping, "ClippingPlane")
+            add_vector(node, "Location", plane["location_m"])
+            add_vector(node, "Direction", measure.unit(plane["direction"]))
     return xml(root, "visinfo")
 
 
@@ -202,6 +212,8 @@ def export(project, request):
             element(topic, "Priority", row["priority"])
         element(topic, "CreationDate", row.get("external_created_at") or row["updated_at"])
         element(topic, "CreationAuthor", row.get("external_author") or "NavisCoord")
+        if row.get("due_date"):
+            element(topic, "DueDate", row["due_date"])
         if row.get("assignee"):
             element(topic, "AssignedTo", row["assignee"])
         element(topic, "Description", row["description"])
@@ -293,6 +305,15 @@ def viewpoint_refs(files, folder, topic, *, aligned):
             reference["camera"] = {"projection": projection, "position_m": pos, "direction": direction, "up": up,
                                    "aspect_ratio": aspect, ("vertical_fov_deg" if projection == "perspective" else "ortho_height_m"): scale,
                                    "frame": "aligned_ifc_world_m" if aligned else "external_ifc_world_m"}
+            clipping = []
+            for plane in content.findall("./ClippingPlanes/ClippingPlane"):
+                location = [float(plane.findtext(f"Location/{axis}")) for axis in "XYZ"]
+                if not all(map(measure.isfinite, location)):
+                    raise StateError("The BCF clipping plane location is invalid.")
+                normal = [float(plane.findtext(f"Direction/{axis}")) for axis in "XYZ"]
+                clipping.append({"location_m": location, "direction": measure.unit(normal)})
+            if clipping:
+                reference["camera"]["clipping_planes"] = clipping
         if photo:
             if Path(photo).name != photo or f"{folder}/{photo}" not in files:
                 raise StateError("The BCF snapshot must refer to a topic-local image.")
@@ -306,7 +327,9 @@ def live_members(state, request):
     if request.live_scope is None:
         return {}, None
     scope = measure.pin_scope(state, request.live_scope)
-    capture, rows = measure.live_pages(state, scope, "engineering_inventory", lambda note: None)
+    binding = request.ifc_global_id_binding
+    columns = [interrogation.Column(key="ifc_global_id", binding=binding)] if binding else None
+    capture, rows = measure.live_pages(state, scope, "engineering_inventory", lambda note: None, columns=columns)
     if not capture.get("exhaustive") or capture.get("unmapped_count"):
         raise StateError("The BCF model scope could not be verified exhaustively.")
     members = {}
@@ -321,7 +344,7 @@ def live_members(state, request):
 
 def preview_import(state, project, request):
     eng.writes_allowed()
-    source = policy().resolve_file(request.path, create_parents=False, overwrite=True).path
+    source = input_policy().resolve_file(request.path, create_parents=False, overwrite=True).path
     if source.stat().st_size > MAX_ARCHIVE:
         raise StateError("The exchange archive exceeds its input budget.")
     archive_key = reports.digest_file(source)
@@ -358,6 +381,7 @@ def preview_import(state, project, request):
                   "external_status": topic.get("TopicStatus"), "external_server_id": topic.get("ServerAssignedId"),
                   "external_author": topic.findtext("CreationAuthor"), "external_created_at": topic.findtext("CreationDate"),
                   "assignee": topic.findtext("AssignedTo"), "source": "bcf", "status": "open", "priority": topic.findtext("Priority"),
+                  "due_date": topic.findtext("DueDate"),
                   "severity": "medium", "submission_revision": request.submission_revision, "external_viewpoints": viewpoints,
                   "external_archive": {"path": str(archive_path), "sha256": archive_key},
                   "external_references": [{"ifc_global_id": key, "resolution": "resolved" if len(members.get(key, ())) == 1 else
@@ -388,7 +412,7 @@ def apply_import(state, project, plan_id):
         if reports.digest_file(archive.path) != record["archive_hash"]:
             raise StateError("The stored BCF archive does not match its evidence hash.")
     else:
-        source = policy().resolve_file(record["source_path"], create_parents=False, overwrite=True).path
+        source = input_policy().resolve_file(record["source_path"], create_parents=False, overwrite=True).path
         if reports.digest_file(source) != record["archive_hash"]:
             raise StateError("The BCF archive changed since preview.")
         from dataclasses import replace

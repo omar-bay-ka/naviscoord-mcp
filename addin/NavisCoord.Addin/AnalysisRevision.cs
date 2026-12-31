@@ -17,6 +17,8 @@ namespace NavisCoord
         private static readonly List<Tuple<object, EventInfo, Delegate>> Subscriptions =
             new List<Tuple<object, EventInfo, Delegate>>();
 
+        internal static void Invalidate() { _revision++; }
+
         public static string Current(Document document)
         {
             if (document == null || document.IsClear) throw new InvalidOperationException("No document for analysis revision.");
@@ -32,7 +34,7 @@ namespace NavisCoord
                     Watch(document.Models, "CollectionChanged", "ModelTransformChanged", "ModelItemPropertiesChanged", "SceneLoaded");
                     Watch(document.GetClash().TestsData, "Changed");
                     Watch(document.SelectionSets, "Changed");
-                    Watch(document, "UnitsChanged");
+                    Watch(document, "UnitsChanged", "FilesUpdated", "ActiveSheetChanged");
                     _document = document;
                 }
                 catch

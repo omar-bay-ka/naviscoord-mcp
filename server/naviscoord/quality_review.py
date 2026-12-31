@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from . import engineering_results as eng
 from . import quality_store as store
@@ -119,6 +119,7 @@ class IssueInput(Contract):
     severity: validation.Severity = "medium"
     priority: Literal["low", "normal", "high", "urgent"] = "normal"
     assignee: store.Key | None = None
+    due_date: AwareDatetime | None = None
     source: IssueSource = "manual"
     submission_revision: store.Key
     requirements: list[store.Ref] = Field(default_factory=list, max_length=32)
@@ -135,6 +136,7 @@ class IssuePatch(Contract):
     severity: validation.Severity | None = None
     priority: Literal["low", "normal", "high", "urgent"] | None = None
     assignee: store.Key | None = None
+    due_date: AwareDatetime | None = None
     status: Literal["open", "reopened", "superseded"] | None = None
     proposed_resolution: store.Text | None = None
     comment: store.Text | None = None
@@ -167,6 +169,9 @@ class IssueFilters(Contract):
     severity: validation.Severity | None = None
     assignee: store.Key | None = None
     status: IssueStatus | None = None
+    source: IssueSource | None = None
+    priority: Name | None = None
+    external_id: Name | None = None
     requirement_id: store.Key | None = None
     rule_id: store.Key | None = None
     submission_revision: store.Key | None = None

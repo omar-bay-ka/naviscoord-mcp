@@ -18,6 +18,7 @@ namespace NavisCoord
         private readonly VisibilityService _visibility;
         private readonly SelectionService _selection;
         private readonly ModelQueryService _modelQuery;
+        private readonly ProjectManagement _projectManagement;
         private readonly CameraService _camera;
         private readonly VisualState _visualState;
         internal readonly InterrogationService Interrogation;
@@ -46,6 +47,7 @@ namespace NavisCoord
         public Router()
         {
             _modelQuery = new ModelQueryService();
+            _projectManagement = new ProjectManagement(_modelQuery.Revision);
             _sections = new SectionService(_modelQuery);
             _visibility = new VisibilityService(_modelQuery);
             _selection = new SelectionService(_modelQuery);
@@ -63,6 +65,9 @@ namespace NavisCoord
                 StringComparer.OrdinalIgnoreCase)
             {
                 ["health"] = Health,
+                [ProjectManagement.InfoRoute] = _projectManagement.Info,
+                [ProjectManagement.PreviewRoute] = _projectManagement.Preview,
+                [ProjectManagement.ApplyRoute] = p => _projectManagement.Apply(p, null),
                 ["census"] = Census,
                 ["model/schema"] = SchemaHandlers.ModelSchema,
                 ["engineering/points"] = p => EngineeringCapture.Points(p, _modelQuery.Revision),
@@ -129,6 +134,7 @@ namespace NavisCoord
             _jobRoutes = new Dictionary<string, Func<Dictionary<string, object>, JobManager.Job, Dictionary<string, object>>>(
                 StringComparer.OrdinalIgnoreCase)
             {
+                [ProjectManagement.ApplyRoute] = _projectManagement.Apply,
                 ["workflow/audit_models"] = WorkflowHandlers.AuditModels,
                 ["workflow/configure"] = WorkflowHandlers.Configure,
                 ["workflow/run"] = WorkflowHandlers.Run,
@@ -242,6 +248,7 @@ namespace NavisCoord
                 .Cast<object>()
                 .ToList();
             capabilities["document"] = DocumentContext.Describe(doc, includePath: true);
+            capabilities["project_management"] = ProjectManagement.Capabilities();
             capabilities["sectioning"] = SectionService.Describe();
             capabilities["visual_interaction"] = new Dictionary<string, object>
             {
