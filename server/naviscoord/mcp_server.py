@@ -72,6 +72,9 @@ from . import project_transforms as transforms
 from . import project_exchange as project_exchange
 from . import external_projects as external
 from . import external_writes
+from . import rendering
+from . import simulation
+from . import timeliner
 from .analysis import analyze, hotspots
 from .bridge import BridgeError, CapabilityError
 from .interop import write_handoff
@@ -4601,6 +4604,191 @@ def navis_capture_image(
     return review_visual.capture(STATE, project_id, operation, request, result_id, run_async, limit, cursor)
 
 
+@mcp.tool(annotations=_additive("Inspect and capture TimeLiner schedules"))
+@_guard
+def navis_timeliner_get_state(
+    project_id: quality.Key, operation: Literal["inspect", "capture"] = "inspect",
+    target_id: visual.Name | None = None, include_attachments: bool = False, run_async: bool = True,
+) -> dict[str, Any]:
+    """Inspect TimeLiner sources, tasks, dates, appearances, and coverage, or retain an immutable schedule snapshot."""
+    return timeliner.get_state(STATE, project_id, operation, target_id, include_attachments, run_async)
+
+
+@mcp.tool(annotations=_destructive("Manage construction schedule sources"))
+@_guard
+def navis_timeliner_manage_source(
+    project_id: quality.Key, mode: Literal["list", "inspect", "preview", "preview_remove", "request_approval", "read_approval", "apply",
+                                          "preview_publish", "apply_publish"] = "list",
+    source_id: quality.Key | None = None, spec: timeliner.SourceSpec | None = None,
+    plan_id: quality.Key | None = None, scope: timeliner.WriteScope | None = None,
+    approval: timeliner.Approval | None = None,
+    idempotency_key: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Review and synchronize a CSV or JSON source, then preview or publish its approved snapshot as a native TimeLiner subtree."""
+    if mode in {"preview_publish", "apply_publish"}:
+        return timeliner.publish_source(STATE, project_id, scope, source_id,
+                                       "preview" if mode == "preview_publish" else "apply", plan_id, approval, idempotency_key)
+    if mode in {"request_approval", "read_approval"} and plan_id is None:
+        return timeliner.native_change(STATE, project_id, mode, scope, None, None, approval, None)
+    return timeliner.manage_source(STATE, project_id, mode, source_id, spec, plan_id, scope, approval)
+
+
+@mcp.tool(annotations=_additive("Query TimeLiner tasks"))
+@_guard
+def navis_timeliner_query_tasks(
+    project_id: quality.Key, filters: timeliner.Filters | None = None, target_id: visual.Name | None = None,
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: visual.Name | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Query current native tasks or an immutable schedule by hierarchy, mapped fields, dates, activity, and attachments."""
+    return timeliner.query(STATE, project_id, target_id, filters, result_id, limit, cursor, run_async)
+
+
+ScheduleEditMode = Literal["preview", "request_approval", "read_approval", "apply"]
+
+
+@mcp.tool(annotations=_destructive("Edit native TimeLiner tasks"))
+@_guard
+def navis_timeliner_manage_task(
+    project_id: quality.Key, scope: timeliner.WriteScope, mode: ScheduleEditMode = "preview",
+    request: timeliner.TaskChange | None = None, plan_id: quality.Key | None = None,
+    approval: timeliner.Approval | None = None, idempotency_key: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Preview and apply a native task edit. Deletion and changes to source-owned tasks require local operator approval."""
+    return timeliner.native_change(STATE, project_id, mode, scope,
+                                  request.model_dump(exclude_unset=True, exclude_none=False) if request else None,
+                                  plan_id, approval, idempotency_key)
+
+
+@mcp.tool(annotations=_destructive("Manage TimeLiner attachments"))
+@_guard
+def navis_timeliner_manage_attachments(
+    project_id: quality.Key, scope: timeliner.WriteScope | None = None,
+    mode: Literal["preview", "request_approval", "read_approval", "apply", "propose_mapping", "audit_rebind"] = "preview",
+    request: timeliner.AttachmentChange | None = None, plan_id: quality.Key | None = None,
+    approval: timeliner.Approval | None = None, idempotency_key: visual.Name | None = None,
+    analysis: timeliner.BindingAnalysis | None = None, result_id: engineering_results.ResultId | None = None,
+    limit: engineering_results.PageSize = 50, cursor: visual.Name | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Inspect mapping proposals, audit rebinding against a new model revision, or preview and apply native attachments."""
+    if mode in {"propose_mapping", "audit_rebind"}:
+        if analysis is not None and bool(analysis.rules) != (mode == "propose_mapping"):
+            return engineering_results.invalid("Provide rules for property mappings and omit rules for authoring-ID rebinding.")
+        return timeliner.binding_analysis(STATE, project_id, analysis, result_id, limit, cursor, run_async)
+    return timeliner.native_change(STATE, project_id, mode, scope, {"operation": "attach", **request.model_dump()} if request else None,
+                                  plan_id, approval, idempotency_key)
+
+
+@mcp.tool(annotations=_destructive("Manage native TimeLiner task types and appearances"))
+@_guard
+def navis_timeliner_manage_task_type(
+    project_id: quality.Key, scope: timeliner.WriteScope, mode: ScheduleEditMode = "preview",
+    request: timeliner.StyleChange | None = None, plan_id: quality.Key | None = None,
+    approval: timeliner.Approval | None = None, idempotency_key: visual.Name | None = None,
+) -> dict[str, Any]:
+    """Preview native task type and appearance updates. Use TimeLiner state to inspect the existing types and styles."""
+    return timeliner.native_change(STATE, project_id, mode, scope, request.model_dump(exclude_none=True) if request else None,
+                                  plan_id, approval, idempotency_key)
+
+
+@mcp.tool(annotations=_additive("Analyze construction schedules"))
+@_guard
+def navis_timeliner_analyze(
+    project_id: quality.Key, request: timeliner.AnalysisRequest | None = None,
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: visual.Name | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Validate, evaluate, compare, or report costs for captured schedules. Hypothetical edits leave the original schedule intact."""
+    return timeliner.analyze(project_id, request, result_id, limit, cursor, run_async)
+
+
+@mcp.tool(annotations=_read_only("List animation sources"))
+@_guard
+def navis_animation_list(
+    project_id: quality.Key, source: Literal["managed", "native_viewpoints", "native_task_references"] = "managed",
+    target_id: visual.Name | None = None, limit: engineering_results.PageSize = 50, offset: Annotated[int, Field(ge=0)] = 0,
+) -> dict[str, Any]:
+    """List managed scenes, native saved viewpoint animations, or native animation references exposed on TimeLiner tasks."""
+    return simulation.list_scenes(STATE, project_id, source, target_id, limit, offset)
+
+
+@mcp.tool(annotations=_destructive("Manage simulation scenes"))
+@_guard
+def navis_animation_manage_scene(
+    project_id: quality.Key, mode: Literal["inspect", "preview", "apply", "audit_rebind"] = "inspect",
+    request: simulation.SceneChange | None = None,
+    reference: quality.Ref | None = None, plan_id: quality.Key | None = None,
+    live_scope: engineering.LiveScope | None = None, source_pairs: dict[native_clash.Guid, native_clash.Guid] | None = None,
+    run_async: bool = True,
+) -> dict[str, Any]:
+    """Version managed object, camera, and section tracks, their keyframes, and their links to retained TimeLiner tasks."""
+    if mode == "audit_rebind":
+        return simulation.rebind_scene(STATE, project_id, reference, live_scope, source_pairs or {}, run_async)
+    return simulation.manage_scene(project_id, mode, request, reference, plan_id, state=STATE)
+
+
+@mcp.tool(annotations=_additive("Evaluate managed animation"))
+@_guard
+def navis_animation_evaluate(
+    project_id: quality.Key, scene: quality.Ref | None = None, times: simulation.Range = simulation.Range(),
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: visual.Name | None = None, include_bounds: bool = False,
+) -> dict[str, Any]:
+    """Evaluate world-space motion, camera, appearance, and section keyframes without editing the working federation."""
+    return simulation.evaluate(project_id, scene, times, result_id, limit, cursor, state=STATE, include_bounds=include_bounds)
+
+
+@mcp.tool(annotations=_additive("Control managed simulation playback"))
+@_guard
+def navis_simulation_control(
+    project_id: quality.Key,
+    operation: Literal["prepare", "status", "play", "pause", "resume", "stop", "seek", "step_forward", "step_backward", "reset"],
+    playback_id: engineering_results.ResultId | None = None, request: simulation.PlaybackRequest | None = None,
+    position_s: simulation.Seconds | None = None,
+) -> dict[str, Any]:
+    """Control the managed timeline and inspect its current evaluated frame. Playback leaves the live document untouched."""
+    return simulation.control(project_id, operation, playback_id, request, position_s)
+
+
+@mcp.tool(annotations=_additive("Analyze sampled simulation clashes"))
+@_guard
+def navis_simulation_clash_analyze(
+    project_id: quality.Key, request: simulation.ClashRequest | None = None,
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: visual.Name | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Check sampled object motion and concurrent work packages using transformed bounds or loaded tessellation distances."""
+    return simulation.clash(STATE, project_id, request, result_id, limit, cursor, run_async)
+
+
+@mcp.tool(annotations=_read_only("Inspect scene rendering"))
+@_guard
+def navis_render_get_state(target_id: visual.Name | None = None) -> dict[str, Any]:
+    """Inspect the current camera, render mode, lighting, scene image formats, and managed encoder availability."""
+    return rendering.get_state(STATE, target_id)
+
+
+@mcp.tool(annotations=_destructive("Configure scene rendering"))
+@_guard
+def navis_render_configure(
+    display: visual.Display, preview: bool = True, target_id: visual.Name | None = None,
+    expected_camera_state_id: visual.Name | None = None, expected_document_fingerprint: str = "",
+) -> dict[str, Any]:
+    """Preview or apply working-view render and lighting settings against the observed camera state."""
+    return rendering.configure(STATE, target_id, display, preview, expected_camera_state_id, expected_document_fingerprint)
+
+
+@mcp.tool(annotations=_additive("Export scene image and video sequences"))
+@_guard
+def navis_render_export_sequence(
+    project_id: quality.Key, request: rendering.SequenceRequest | None = None,
+    result_id: engineering_results.ResultId | None = None, limit: engineering_results.PageSize = 50,
+    cursor: visual.Name | None = None, run_async: bool = True,
+) -> dict[str, Any]:
+    """Export an ordered set of viewpoints, milestones, camera scenes, or evidence images. An optional local encoder creates MP4."""
+    return rendering.export_sequence(STATE, project_id, request, result_id, limit, cursor, run_async)
+
+
 @mcp.tool(annotations=_additive("Manage engineering report templates", idempotent=True))
 @_guard
 def navis_report_manage_template(
@@ -4715,8 +4903,11 @@ def navis_federation_manage(
         request = project.inspect_merge(STATE, scope, request)
     if mode == "preview" and isinstance(request, project.Relink):
         request = project.prepare_relink(request)
-    return project.native(STATE, project_id, scope, mode, operation=operation,
-                          request=request, apply=apply, approval=approval)
+    result = project.native(STATE, project_id, scope, mode, operation=operation,
+                            request=request, apply=apply, approval=approval)
+    if mode == "preview" and operation in {"refresh", "replace", "remove", "merge", "relink"} and "error" not in result:
+        result["managed_animation_impact"] = simulation.scene_impact(project_id, scope.target_id, scope.expected_model_revision)
+    return result
 
 
 @mcp.tool(annotations=_additive("Manage expected project federation sources"))

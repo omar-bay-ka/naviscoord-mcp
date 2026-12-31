@@ -274,6 +274,10 @@ namespace NavisCoord
             Read(table, "engineering/inspection_image", ReadClass.IncompatibleWithMutation);
             Read(table, "engineering/publish_items", ReadClass.IncompatibleWithMutation);
             Read(table, "engineering/workbook", ReadClass.IncompatibleWithMutation);
+            Read(table, "timeliner/read", ReadClass.IncompatibleWithMutation);
+            table["timeliner/read"].SupportsJob = true;
+            table["timeliner/read"].Cancellable = true;
+            Read(table, "animation/viewpoints", ReadClass.IncompatibleWithMutation);
             Read(table, "review/comments", ReadClass.IncompatibleWithMutation);
             table["review/comments"].SupportsJob = true;
             table["review/comments"].Cancellable = true;
@@ -301,6 +305,8 @@ namespace NavisCoord
             foreach (var route in new[] { "clash/manage_test", "clash/update_results", "clash/manage_groups", "clash/manage_rules" })
                 Mutation(table, route, VerificationSources.DocumentReread, dryRun: true);
             Mutation(table, "review/edit_comments", VerificationSources.SavedItemReread, dryRun: true);
+            Mutation(table, "review/capture_motion", VerificationSources.DocumentReread, persistent: false, idempotency: false);
+            Mutation(table, "timeliner/write", VerificationSources.SavedItemReread, dryRun: true);
             Mutation(table, "clash/apply_rules", VerificationSources.ResultStatusReread, job: true, dryRun: true);
             Mutation(table, "viewpoints/save", VerificationSources.SavedViewpointReread);
 

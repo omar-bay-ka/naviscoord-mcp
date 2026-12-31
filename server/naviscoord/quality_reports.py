@@ -39,7 +39,11 @@ FAMILIES = {
 }
 DEFAULT_COLUMNS = ("source_result", "kind", "title", "rule_id", "status", "severity", "source_model",
                    "reference", "expected", "observed", "unit", "source", "reason",
-                   "approved_waivers", "related_issues")
+                   "approved_waivers", "related_issues", "task_id", "activity_id", "task_type", "planned_start",
+                   "planned_end", "actual_start", "actual_end", "variance_days", "item_paths", "work_package",
+                   "quantity_coverage", "quantities", "currency", "derived_total", "known_costs",
+                   "first_path_id", "second_path_id", "first_time_s", "last_time_s", "first_date", "last_date",
+                   "activity_ids", "method", "minimum_distance_m")
 
 
 class LayoutColumn(Contract):
@@ -111,6 +115,7 @@ class ScheduleRequest(Contract):
     live: measure.LiveScope | None = None
     snapshot_id: eng.ResultId | None = None
     quantity_id: eng.ResultId | None = None
+    timeliner_result_id: eng.ResultId | None = None
     columns: list[ScheduleColumn] = Field(default_factory=list, max_length=32)
     validation_id: eng.ResultId | None = None
     sort_by: list[store.Key] = Field(default_factory=list, max_length=8)
@@ -120,9 +125,9 @@ class ScheduleRequest(Contract):
 
     @model_validator(mode="after")
     def inputs(self):
-        if sum(map(bool, (self.live, self.snapshot_id, self.quantity_id))) != 1:
-            raise ValueError("Select one live scope, model snapshot, or quantity dataset.")
-        if not self.quantity_id and not self.columns:
+        if sum(map(bool, (self.live, self.snapshot_id, self.quantity_id, self.timeliner_result_id))) != 1:
+            raise ValueError("Select one live scope, model snapshot, quantity dataset, or TimeLiner result.")
+        if not self.quantity_id and not self.timeliner_result_id and not self.columns:
             raise ValueError("A property schedule requires column bindings.")
         if self.quantity_id and self.columns:
             raise ValueError("Quantity schedules use the columns from the stored takeoff.")
@@ -463,6 +468,11 @@ def schedule(state, project, request, run_async):
     output = policy().resolve_file(request.path, overwrite=request.overwrite)
     if output.path.suffix.lower() != "." + request.format:
         raise StateError("The schedule extension must match its format.")
+    if request.timeliner_result_id:
+        store.result(project, request.timeliner_result_id, {"timeliner_schedule", "timeliner_analysis", "timeliner_bindings"})
+        if request.columns or request.validation_id or request.sort_by or request.group_by or request.aggregations:
+            raise StateError("TimeLiner results export their captured schema. Choose grouping in the analysis request.")
+        return eng.export(request.timeliner_result_id, request.path, request.format, request.overwrite, project_id=project)
     validation_result = store.result(project, request.validation_id, {"validation_run"}) if request.validation_id else None
     if validation_result:
         validate_revision(validation_result, request.submission_revision)

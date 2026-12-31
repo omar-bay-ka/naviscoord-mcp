@@ -29,6 +29,8 @@ class TestRequest(Contract):
     name: Name | None = None
     type: ClashType | None = None
     tolerance_m: Annotated[FiniteFloat, Field(ge=0)] | None = None
+    simulation_type: Literal["None", "Timeliner"] | None = None
+    simulation_step_s: Annotated[FiniteFloat, Field(gt=0)] | None = None
     first: Scope | NativeDefinition | None = None
     second: Scope | NativeDefinition | None = None
     primitives_a: Annotated[list[Primitive], Field(min_length=1, max_length=3)] | None = None
@@ -83,6 +85,8 @@ class ResultFilters(Contract):
     category: Name | None = None
     level: Name | None = None
     region: tuple[Vector, Vector] | None = None
+    simulation_type: Literal["Timeliner", "Animator"] | None = None
+    simulation_name: Name | None = None
     item_paths: Annotated[list[Name], Field(max_length=1000)] = Field(default_factory=list)
     item_scope: LiveScope | None = None
 
@@ -149,7 +153,8 @@ def query(state, filters, result_id, limit, cursor, run_async):
     paths = set(selected["item_paths"])
 
     def matches(row):
-        for key in ("test_guid", "group_guid", "guid", "kind", "test_type", "assignee", "priority", "level"):
+        for key in ("test_guid", "group_guid", "guid", "kind", "test_type", "assignee", "priority", "level",
+                    "simulation_type", "simulation_name"):
             expected = selected[key]
             actual = row.get(key)
             if key.endswith("guid") and isinstance(actual, str) and isinstance(expected, str):

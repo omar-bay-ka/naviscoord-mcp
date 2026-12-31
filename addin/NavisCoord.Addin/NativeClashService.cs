@@ -137,6 +137,10 @@ namespace NavisCoord
                 ["kind"] = "test", ["name"] = test.DisplayName, ["guid"] = GuidValue(test),
                 ["folder_path"] = ParentNames(test, doc.GetClash().TestsData.Value.TestsRoot),
                 ["type"] = test.TestType.ToString(), ["tolerance_m"] = test.Tolerance * scale,
+                ["simulation_type"] = test.SimulationType.ToString(),
+                ["simulation_step_s"] = test.SimulationType == SimulationType.None ? (double?)null : test.SimulationStep,
+                ["animator_reference"] = test.AnimatorSimulation == null || test.AnimatorSimulation.IsNull
+                    ? null : test.AnimatorSimulation.SavedItemId,
                 ["native_status"] = test.Status.ToString(), ["last_run"] = test.LastRun?.ToString("o", CultureInfo.InvariantCulture),
                 ["freshness"] = test.Status.ToString() == "Complete" && test.LastRun.HasValue ? "host_reports_complete" : "not_current",
                 ["counts_by_status"] = counts.ToDictionary(pair => pair.Key, pair => (object)pair.Value),
@@ -158,7 +162,8 @@ namespace NavisCoord
             DocumentContext.Fingerprint(doc) + "/" + test.Guid.ToString("D");
 
         private static string Definition(Dictionary<string, object> row) =>
-            CanonicalPayload.Hash(new[] { row["type"], row["tolerance_m"], row["selection_a"], row["selection_b"], row["rules"] });
+            CanonicalPayload.Hash(new[] { row["type"], row["tolerance_m"], row["selection_a"], row["selection_b"], row["rules"],
+                row["simulation_type"], row["simulation_step_s"], row["animator_reference"] });
 
         private static object DescribeSelection(Document doc, ClashSelection side, SpatialService.QueryContext context)
         {
@@ -235,6 +240,14 @@ namespace NavisCoord
             row["name"] = item.DisplayName;
             row["test_guid"] = GuidValue(test);
             row["test_name"] = test.DisplayName;
+            row["simulation_type"] = result.SimulationType?.ToString();
+            row["test_simulation_type"] = test.SimulationType.ToString();
+            row["simulation_name"] = result.SimulationName;
+            row["simulation_start"] = result.SimulationStartTime?.ToString("o", CultureInfo.InvariantCulture);
+            row["simulation_end"] = result.SimulationEndTime?.ToString("o", CultureInfo.InvariantCulture);
+            row["simulation_timing_status"] = result.SimulationStartTime.HasValue || result.SimulationEndTime.HasValue
+                ? "host_reported" : "unavailable";
+            row["simulation_varies"] = result.SimulationTypeVaries || result.SimulationEventNameVaries;
             row["test_native_status"] = test.Status.ToString();
             row["test_last_run"] = test.LastRun?.ToString("o", CultureInfo.InvariantCulture);
             row["group_guid"] = item.Parent is ClashResultGroup group ? GuidValue(group) : null;
@@ -316,10 +329,11 @@ namespace NavisCoord
         private Plan TestPlan(Document doc, DocumentClashTests data, SectionArguments args)
         {
             args.Keys("operation", "test_guid", "name", "type", "tolerance_m", "first", "second", "expected_model_revision",
-                "primitives_a", "primitives_b", "confirm_result_loss", "folder_guid");
+                "primitives_a", "primitives_b", "confirm_result_loss", "folder_guid", "simulation_type", "simulation_step_s");
             var op = args.Choice("operation", "", "create", "edit", "rename", "duplicate", "move", "delete", "reset", "compact");
             var test = op == "create" ? null : ReadRef<ClashTest>(data, args.Text("test_guid"));
-            var fields = new[] { "name", "type", "tolerance_m", "first", "second", "primitives_a", "primitives_b" };
+            var fields = new[] { "name", "type", "tolerance_m", "first", "second", "primitives_a", "primitives_b",
+                "simulation_type", "simulation_step_s" };
             var specific = op == "create" || op == "duplicate" ? fields.Concat(new[] { "folder_guid" }) :
                 op == "edit" ? fields.AsEnumerable() : op == "rename" ? new[] { "name" } :
                 op == "move" ? new[] { "folder_guid" } : Array.Empty<string>();
@@ -346,6 +360,12 @@ namespace NavisCoord
             if (op == "create" && type == "Clearance" && !args.Has("tolerance_m"))
                 throw SectionArguments.Invalid("tolerance_m", "an explicit clearance threshold in metres");
             var tolerance = args.Has("tolerance_m") ? args.Number("tolerance_m") / scale : test?.Tolerance ?? 0;
+            var simulation = args.Has("simulation_type") ? (SimulationType)Enum.Parse(typeof(SimulationType),
+                args.Choice("simulation_type", "", "None", "Timeliner")) : test?.SimulationType ?? SimulationType.None;
+            var step = args.Number("simulation_step_s", test?.SimulationStep ?? 0);
+            if ((args.Has("simulation_step_s") && simulation != SimulationType.Timeliner) ||
+                (simulation == SimulationType.Timeliner && step <= 0))
+                throw SectionArguments.Invalid("simulation_step_s", "a positive TimeLiner simulation interval in seconds");
             if (tolerance < 0) throw SectionArguments.Invalid("tolerance_m", "a nonnegative distance");
             var expectedModel = args.Text("expected_model_revision", "");
             var first = args.Has("first") ? Selection(doc, args.Raw("first"), expectedModel) : null;
@@ -360,7 +380,9 @@ namespace NavisCoord
             {
                 Preview = new Dictionary<string, object> { ["operation"] = op, ["test_before"] = before, ["name"] = testName,
                     ["test_guid"] = id, ["destination_folder_guid"] = folderId, ["tolerance_m"] = tolerance * scale,
-                    ["type"] = type, ["changes_may_discard_results"] = loss, ["result_loss_confirmed"] = confirm,
+                    ["type"] = type, ["simulation_type"] = simulation.ToString(),
+                    ["simulation_step_s"] = simulation == SimulationType.None ? (double?)null : step,
+                    ["changes_may_discard_results"] = loss, ["result_loss_confirmed"] = confirm,
                     ["explicit_membership_a"] = first?.Explicit, ["explicit_membership_b"] = second?.Explicit,
                     ["saved_sources_a"] = first?.Sources, ["saved_sources_b"] = second?.Sources },
                 Apply = reply =>
@@ -380,6 +402,8 @@ namespace NavisCoord
                             copy.DisplayName = testName;
                             copy.TestType = (ClashTestType)Enum.Parse(typeof(ClashTestType), type);
                             copy.Tolerance = tolerance;
+                            if (args.Has("simulation_type")) copy.SimulationType = simulation;
+                            if (args.Has("simulation_step_s")) copy.SimulationStep = step;
                             CopySelection(doc, copy.SelectionA, first);
                             CopySelection(doc, copy.SelectionB, second);
                             if (args.Has("primitives_a")) copy.SelectionA.PrimitiveTypes = PrimitiveFlags(args, "primitives_a");
@@ -398,6 +422,7 @@ namespace NavisCoord
                     if (op == "compact") return Router.EnumerateResults(live).Any(r => r.Status.ToString() == "Resolved") ? 0 : 1;
                     if (op == "move") return Equals(live.Parent, liveFolder) ? 1 : 0;
                     return live.DisplayName == testName && live.TestType.ToString() == type && Math.Abs(live.Tolerance - tolerance) < 1e-9 &&
+                        live.SimulationType == simulation && (simulation != SimulationType.Timeliner || Math.Abs(live.SimulationStep - step) < 1e-9) &&
                         SelectionMatches(doc, live.SelectionA, first, args, "primitives_a") &&
                         SelectionMatches(doc, live.SelectionB, second, args, "primitives_b") ? 1 : 0;
                 }

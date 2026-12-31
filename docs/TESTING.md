@@ -31,6 +31,14 @@ Use a disposable model with the source add-in for live checks. Submit captures f
 
 On Manage 2026, open the installed `Samples/Quantification/Autodesk_Hospital_Sample.nwf` fixture to check the read-only workbook adapter. Inspect the summary, page the item, resource, and object tables, then request a row by ID to inspect the available variables. Export the captured result with `navis_analysis_export`.
 
+### Advanced simulation acceptance
+
+Run `python -m pytest server/tests/test_advanced_simulation.py server/tests/test_mcp_surface.py` for source validation, scenario isolation, schedule and cost semantics, keyframe interpolation, playback state, and sampled clash results.
+
+Use the disposable Manage fixture below for live verification. Pin the fixture session, read TimeLiner, preview and apply a task and custom appearance, and verify the returned task ID after save and reopen. Attach a known leaf, capture a schedule with attachment evidence, and query that task by its item path. Evaluate a planned date and generate a 3840×2160 still and a short image sequence. Verify a managed source publication preview refuses apply before the local approval decision, then verify a reviewed publication and sync preserve native attachments and leave locally edited source-owned fields unchanged. Configure and run a native TimeLiner-linked test and inspect the simulation timestamps.
+
+For motion, verify a scratch frame changes the rendered position and restores the original leaf override before the next frame. Check pause, seek, stop, invalidation after source replacement, and cancellation during batch export. Record the SDK build and test native operations on each targeted host before widening the support claim. See [Advanced simulation](ADVANCED-SIMULATION.md) for setup.
+
 ### Quality and review acceptance
 
 Run the focused checks with `python -m pytest server/tests/test_quality_review.py server/tests/test_mcp_surface.py`. They exercise versioned rules, typed outcomes, revision matching, issue deduplication, requirement traceability, waiver history, report formats, complete schedules, handover completeness, and BCF archive validation. The BCF tests use the bundled buildingSMART XML 3.0 schemas. The exchange fixture was also reopened and saved using IfcOpenShell `bcf-client` 0.9.0.

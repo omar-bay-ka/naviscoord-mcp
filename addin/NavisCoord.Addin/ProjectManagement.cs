@@ -588,6 +588,7 @@ namespace NavisCoord
                 ["affected_items"] = plan.ItemPaths.Select(path => ItemTransform(doc, path)).ToArray(),
                 ["link_change"] = plan.LinkPath == null ? null : LinkEvidence(doc, plan),
                 ["coordination_before"] = IsCheckpointOperation(plan.Operation) ? CoordinationInventory(doc) : null,
+                ["schedule_attachment_audit"] = IsCheckpointOperation(plan.Operation) ? TimeLinerService.Audit(doc) : null,
                 ["incoming_review"] = plan.IncomingReview,
                 ["relink_mappings"] = plan.Mappings.Select(mapping => mapping.Describe()).ToArray(),
                 ["readiness_manifest"] = plan.ReadinessManifest,
@@ -669,6 +670,8 @@ namespace NavisCoord
             {
                 if (Json.Str(result.Detail, "project_operation") != "publish")
                     result.Detail["recheck"] = AnalysisCategories;
+                if (IsCheckpointOperation(Json.Str(result.Detail, "project_operation")) && Active != null && !Active.IsClear)
+                    result.Detail["schedule_attachment_audit"] = TimeLinerService.Audit(Active);
                 var reply = result.ToJson();
                 IdempotencyLedger.Remember(result.IdempotencyKey, reply);
                 return reply;
@@ -1078,7 +1081,7 @@ namespace NavisCoord
             }
         }
 
-        private static Transform3D NativeTransform(double[][] matrix)
+        internal static Transform3D NativeTransform(double[][] matrix)
         {
             using (var linear = new Matrix3(matrix[0][0], matrix[0][1], matrix[0][2],
                 matrix[1][0], matrix[1][1], matrix[1][2], matrix[2][0], matrix[2][1], matrix[2][2]))

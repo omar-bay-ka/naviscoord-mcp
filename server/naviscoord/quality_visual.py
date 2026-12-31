@@ -20,6 +20,7 @@ from . import engineering_results as eng
 from . import quality_review as review
 from . import quality_store as store
 from . import quality_validation as validation
+from . import section_tools as section
 from . import visual_tools as visual
 from .paths import default_export_root, policy
 from .section_tools import Contract, Name
@@ -174,13 +175,18 @@ class Annotation(Contract):
 
 class CaptureRequest(Contract):
     path: store.FilePath
-    width: Annotated[int, Field(ge=160, le=2400)] = 1200
-    height: Annotated[int, Field(ge=120, le=1800)] = 800
+    width: Annotated[int, Field(ge=160, le=3840)] = 1200
+    height: Annotated[int, Field(ge=120, le=2160)] = 800
     match_viewport: bool = False
     format: Literal["png", "jpeg"] = "png"
     overwrite: bool = False
     view: review.ViewReference | None = None
     viewpoint: visual.ViewpointRef | None = None
+    pose: visual.Pose | None = None
+    display: visual.Display | None = None
+    section_planes: list[section.Plane] = Field(default_factory=list, max_length=6)
+    show_paths: list[Name] = Field(default_factory=list, max_length=5000)
+    hide_paths: list[Name] = Field(default_factory=list, max_length=5000)
     live_scope: measure.LiveScope | None = None
     issue_id: store.Key | None = None
     finding: review.FindingRef | None = None
@@ -196,6 +202,12 @@ class CaptureRequest(Contract):
     def inputs(self):
         if sum(bool(item) for item in (self.live_scope, self.issue_id, self.finding, self.measurement_id)) > 1:
             raise ValueError("Choose one model evidence source.")
+        if (self.viewpoint and self.pose) or (self.section_planes and self.section_padding_m is not None):
+            raise ValueError("Choose one camera pose and one section construction method.")
+        if (self.show_paths or self.hide_paths) and (self.view is None or self.isolate):
+            raise ValueError("Explicit display paths require a pinned view and cannot be combined with isolation.")
+        if set(self.show_paths).intersection(self.hide_paths):
+            raise ValueError("An item cannot be both shown and hidden.")
         return self
 
 
@@ -329,6 +341,15 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
         actions.append(("viewpoint/activate", {"ref": request.viewpoint.model_dump(exclude_none=True),
                                               "mode": "camera", "preserve_working": True}, False))
         parts.add("camera")
+    if getattr(request, "pose", None) or getattr(request, "display", None):
+        pose = request.pose.model_dump(exclude_unset=True, exclude_none=True) if request.pose else {}
+        display = request.display.model_dump(exclude_none=True) if request.display else {}
+        actions.append(("camera/set_pose", {**pose, **({"display": display} if display else {})}, False))
+        parts.update(("camera", "active_viewpoint"))
+    if getattr(request, "section_planes", None):
+        actions.append(("section/set_planes", {"planes": [plane.model_dump() for plane in request.section_planes],
+                                               "mode": "replace"}, None))
+        parts.add("clipping")
     if paths and getattr(request, "select", False):
         actions.append(("selection/change", {"mode": "replace", "path_ids": paths,
                                              "expected_model_revision": revision}, True))
@@ -343,7 +364,7 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
         actions.append(("section/around_items", {"path_ids": paths, "padding_m": request.section_padding_m,
                                                  "expected_model_revision": revision}, None))
         parts.add("clipping")
-    if paths and request.fit and not request.viewpoint:
+    if paths and request.fit and not request.viewpoint and not getattr(request, "pose", None):
         actions.append(("camera/fit", {"target": target, "margin": 0.15, "bounds_mode": "unclipped"}, False))
         parts.add("camera")
     # Some hosts advance the model-property event counter on a visibility
@@ -351,6 +372,12 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
     if paths and request.isolate:
         actions.append(("visibility/isolate_items", {"targets": {"kind": "paths", "path_ids": paths},
                        "mode": "replace", "expected_model_revision": revision}, True))
+    for operation, explicit in (("show_items", getattr(request, "show_paths", [])),
+                                ("hide_items", getattr(request, "hide_paths", []))):
+        if explicit:
+            parts.add("visibility")
+            actions.append(("visibility/" + operation, {"targets": {"kind": "paths", "path_ids": explicit},
+                            "expected_model_revision": revision}, True))
     if not paths and any((request.isolate, request.highlight, request.section_padding_m is not None)):
         raise StateError("A scoped visual operation requires resolved live items.")
     if actions or getattr(request, "save_viewpoint", None):
@@ -368,6 +395,9 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
         details["snapshot_id"] = checkpoint
     try:
         for route, data, planned in actions:
+            if route.startswith("visibility/"):
+                capabilities = bridge.capabilities(refresh=True, session=session)
+                data["expected_model_revision"] = capabilities["model_search_selection"]["model_revision"]
             if planned is None:
                 preview = bridge.call(route, {**data, "expected_document_fingerprint": fingerprint, "dry_run": True},
                                       session=session, mutating=True)
@@ -384,7 +414,7 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
                 {"specs": [{"name": request.save_viewpoint, "source": {"kind": "current"}}]})
         if work:
             image_revision = revision
-            if request.isolate:
+            if "visibility" in parts:
                 fresh = bridge.resolve_target(session.target_id)
                 caps = bridge.capabilities(refresh=True, session=fresh)
                 if fresh.document_fingerprint != fingerprint:
@@ -406,6 +436,9 @@ def alter_view(state, session, fingerprint, revision, request, paths, *, restore
                 visual_action(bridge, session, fingerprint, "visual_state/restore",
                               {"snapshot_id": checkpoint, "components": sorted(parts)})
                 details["restoration"] = "verified"
+                if "visibility" in parts:
+                    capabilities = bridge.capabilities(refresh=True, session=session)
+                    details["restored_model_revision"] = capabilities.get("model_search_selection", {}).get("model_revision")
             except Exception as exc:
                 details["status"] = "partial"
                 details["restoration"] = "failed"
@@ -533,6 +566,7 @@ def capture_frame(state, project, request, session, fingerprint, revision, sourc
     projection = reply["projected_points"]
     return write_image(project, request, image, data, projection, {"target_id": session.target_id,
         "document_fingerprint": fingerprint, "model_revision": revision, "camera": reply.get("camera"),
+        "renderer": reply.get("renderer", "navisworks_scene"),
         "evidence_model_revision": evidence_revision or revision,
         "sources": sources, "projection_status": reply.get("projection_status"),
         "viewport": [reply.get("viewport_width"), reply.get("viewport_height")],

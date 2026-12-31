@@ -168,7 +168,7 @@ namespace NavisCoord
             {
                 case Read: args.Keys("path_ids", "capture", "expected_document_fingerprint"); break;
                 case "hide_items":
-                case "show_items": args.Keys(common.Concat(new[] { "targets" }).ToArray()); break;
+                case "show_items": args.Keys(common.Concat(new[] { "targets", "expected_model_revision" }).ToArray()); break;
                 case "isolate_items": args.Keys(common.Concat(new[] { "targets", "mode", "expected_model_revision" }).ToArray()); break;
                 case "isolate_by_filter": args.Keys(common.Concat(new[] { "filter", "mode" }).ToArray()); break;
                 case "isolate_by_set": args.Keys(common.Concat(new[] { "sets", "mode" }).ToArray()); break;

@@ -60,6 +60,7 @@ namespace NavisCoord
             var review = new ReviewService(_modelQuery.Revision);
             var spatial = new SpatialService(_modelQuery);
             var sets = new SavedSetService(_modelQuery);
+            var timeLiner = new TimeLinerService(_modelQuery.Revision);
             Interrogation = new InterrogationService(_modelQuery, _sections);
             _routes = new Dictionary<string, Func<Dictionary<string, object>, Dictionary<string, object>>>(
                 StringComparer.OrdinalIgnoreCase)
@@ -75,9 +76,13 @@ namespace NavisCoord
                 ["engineering/publish_items"] = p => EngineeringCapture.PublishItems(p, _modelQuery),
                 [NativeQuantification.Route] = p => NativeQuantification.Read(p, _modelQuery.Revision),
                 [NativeClashService.ReadRoute] = p => nativeClashes.Read(p),
+                [TimeLinerService.ReadRoute] = p => timeLiner.Read(p),
+                [TimeLinerService.WriteRoute] = timeLiner.Write,
+                [TimeLinerService.AnimationRoute] = TimeLinerService.ViewpointAnimations,
                 [ReviewService.ReadRoute] = p => review.Read(p),
                 [ReviewService.WriteRoute] = review.Edit,
                 ["review/capture_image"] = review.Capture,
+                [ReviewService.MotionRoute] = review.CaptureMotion,
                 ["review/approval_propose"] = p => ReviewApproval.Access(p, true),
                 ["review/approval_read"] = p => ReviewApproval.Access(p, false),
                 ["clash/tests"] = ListTests,
@@ -144,6 +149,7 @@ namespace NavisCoord
                 ["document/save_as"] = SaveHandlers.SaveAs,
                 ["clash/export"] = ExportWithItemRevision,
                 [NativeClashService.ReadRoute] = nativeClashes.Read,
+                [TimeLinerService.ReadRoute] = timeLiner.Read,
                 [ReviewService.ReadRoute] = review.Read,
                 [NativeQuantification.Route] = (p, job) => NativeQuantification.Read(p, _modelQuery.Revision, job),
                 ["clash/run"] = (p, _) => WriteHandlers.RunTests(p),
@@ -282,6 +288,14 @@ namespace NavisCoord
                 ["native_workbook_export"] = false
             };
             capabilities["engineering_review"] = ReviewService.Capabilities();
+            capabilities["advanced_simulation"] = new Dictionary<string, object>
+            {
+                ["version"] = 1, ["timeliner_read"] = open, ["timeliner_task_write"] = open,
+                ["scratch_motion_capture"] = open && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NAVISCOORD_SIMULATION_SCRATCH_ROOT")),
+                ["saved_viewpoint_animations"] = open, ["native_clash_simulation_fields"] = true,
+                ["native_timeliner_playback"] = false, ["native_animator_authoring"] = false,
+                ["native_video_export"] = false
+            };
             capabilities["spatial_queries"] = new Dictionary<string, object>
             {
                 ["version"] = 1, ["approximation"] = "axis_aligned_bounds",

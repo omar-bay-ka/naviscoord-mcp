@@ -298,7 +298,9 @@ def sheet_row(number: int, values: tuple) -> bytes:
 
 
 class Cancelled(Exception):
-    pass
+    def __init__(self, result: dict | None = None):
+        super().__init__()
+        self.result = result
 
 
 class AnalysisJobs:
@@ -335,8 +337,8 @@ class AnalysisJobs:
                     self.jobs[job_id]["state"] = "running"
                 result = work(check)
                 state = "failed" if "error" in result else "partial" if result.get("evidence_status") == "partial" else "completed"
-            except Cancelled:
-                state, result = "cancelled", None
+            except Cancelled as exc:
+                state, result = "cancelled", exc.result
             except Exception as exc:
                 state, result = "failed", exc.to_json() if hasattr(exc, "to_json") else {"error": type(exc).__name__, "detail": str(exc)}
             with self.lock:

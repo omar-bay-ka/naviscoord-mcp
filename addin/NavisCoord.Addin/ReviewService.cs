@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
@@ -237,8 +238,8 @@ namespace NavisCoord
                     throw new SectionException("visual_scope_changed", "The view or model revision no longer matches.");
                 var view = doc.ActiveView;
                 var matchViewport = args.Boolean("match_viewport", false);
-                var width = matchViewport ? view.Width : args.Int("width", 160, 2400, 1200);
-                var height = matchViewport ? view.Height : args.Int("height", 120, 1800, 800);
+                var width = matchViewport ? view.Width : args.Int("width", 160, 3840, 1200);
+                var height = matchViewport ? view.Height : args.Int("height", 120, 2160, 800);
                 if (width < 64 || height < 64 || width > 3840 || height > 2160)
                     throw new SectionException("viewport_size_unsupported", "The active viewport dimensions cannot be captured.");
                 var matchingAspect = view.Width > 0 && view.Height > 0 && (long)view.Width * height == (long)view.Height * width;
@@ -271,6 +272,7 @@ namespace NavisCoord
                     reply["document_fingerprint"] = fingerprint;
                     reply["model_revision"] = revision;
                     reply["camera"] = CameraService.DescribeSaved(doc, prior);
+                    reply["renderer"] = "navisworks_scene";
                     reply["projected_points"] = projected;
                     reply["anchor_states"] = anchorStates;
                     reply["viewport_width"] = view.Width;
@@ -280,6 +282,100 @@ namespace NavisCoord
                 }
             }
             catch (SectionException error) { return SpatialService.Failure(error); }
+        }
+
+        internal const string MotionRoute = "review/capture_motion";
+
+        internal Dictionary<string, object> CaptureMotion(Dictionary<string, object> payload)
+        {
+            var fingerprint = Json.Str(payload, "expected_document_fingerprint");
+            try
+            {
+                var refused = WriteHandlers.MutationPreflight(MotionRoute, payload);
+                if (refused != null) return refused;
+                var doc = Router.RequireDocument();
+                var args = new SectionArguments(payload);
+                args.Keys("expected_document_fingerprint", "expected_model_revision", "target_id", "width", "height", "motion");
+                var scratchRoot = Environment.GetEnvironmentVariable("NAVISCOORD_SIMULATION_SCRATCH_ROOT");
+                if (string.IsNullOrWhiteSpace(scratchRoot) || string.IsNullOrWhiteSpace(doc.FileName) ||
+                    !string.Equals(Path.GetExtension(doc.FileName), ".nwf", StringComparison.OrdinalIgnoreCase) ||
+                    !new PathPolicy(new[] { scratchRoot }).ResolveFile(doc.FileName, true).Allowed)
+                    throw new SectionException("scratch_document_required", "Open a disposable NWF under the configured simulation scratch root.");
+                if (fingerprint != DocumentContext.Fingerprint(doc) || args.Text("expected_model_revision") != _revision.Current(doc))
+                    throw new SectionException("visual_scope_changed", "The scratch document or model revision changed.");
+                var check = ModelQueryService.Budget();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var groups = new List<(ModelItem[] Items, double[][] Matrix)>();
+                var scale = VisualTargets.MetreScale(doc);
+                foreach (var raw in args.Array("motion", 1, 64))
+                {
+                    var group = SectionArguments.Object(raw, "motion");
+                    group.Keys("path_ids", "matrix_m");
+                    var items = group.Array("path_ids", 1, 5000).Select(entry =>
+                    {
+                        check();
+                        var path = SectionArguments.String(entry, "path_ids");
+                        var item = NavisContext.Resolve(doc, path);
+                        if (!seen.Add(path) || item == null || !item.HasGeometry || item.Children.Any() ||
+                            !item.Geometry.PermanentOverrideTransform.IsIdentity() ||
+                            !item.Geometry.ActiveTransform.TolerantEquals(item.Geometry.PermanentTransform, 1e-8))
+                            throw new SectionException("scratch_geometry_unverified", "Motion requires distinct leaf geometry with identity overrides.");
+                        return item;
+                    }).ToArray();
+                    if (seen.Count > 5000) throw new SectionException("motion_budget", "Motion exceeds the frame geometry budget.");
+                    var matrix = group.Array("matrix_m", 3, 3).Select(row => SectionArguments.List(row, "matrix_m", 4, 4)
+                        .Select(value => SectionArguments.Numeric(value, "matrix_m")).ToArray()).ToArray();
+                    foreach (var row in matrix) row[3] /= scale;
+                    groups.Add((items, matrix));
+                }
+                var touched = new List<ModelItem>();
+                Dictionary<string, object> frame = null;
+                var restored = false;
+                string detail = null;
+                try
+                {
+                    foreach (var group in groups)
+                    {
+                        touched.AddRange(group.Items);
+                        using (var transform = ProjectManagement.NativeTransform(group.Matrix))
+                        {
+                            doc.Models.OverridePermanentTransform(group.Items, transform, false);
+                            if (group.Items.Any(item => !item.Geometry.PermanentOverrideTransform.TolerantEquals(transform, 1e-8)))
+                                throw new SectionException("motion_unverified", "The host did not verify the requested leaf transform.");
+                        }
+                    }
+                    frame = Capture(new Dictionary<string, object>
+                    {
+                        ["expected_document_fingerprint"] = DocumentContext.Fingerprint(doc),
+                        ["expected_model_revision"] = _revision.Current(doc),
+                        ["width"] = args.Int("width", 160, 3840), ["height"] = args.Int("height", 120, 2160)
+                    });
+                    if (!frame.ContainsKey("base64")) detail = Json.Str(frame, "detail", "Scratch frame capture failed.");
+                }
+                catch (Exception error) { detail = error.Message; }
+                finally
+                {
+                    if (Equals(doc, Autodesk.Navisworks.Api.Application.ActiveDocument))
+                        try
+                        {
+                            if (touched.Count > 0) doc.Models.ResetPermanentTransform(touched);
+                            restored = fingerprint == DocumentContext.Fingerprint(doc) &&
+                                touched.All(item => item.Geometry.PermanentOverrideTransform.IsIdentity() &&
+                                    item.Geometry.ActiveTransform.TolerantEquals(item.Geometry.PermanentTransform, 1e-8));
+                        }
+                        catch (Exception error) { detail = error.Message; }
+                    _revision.Invalidate();
+                }
+                var result = frame ?? new Dictionary<string, object>();
+                result.Remove("error");
+                result["restoration"] = restored ? "verified" : "unverified";
+                result["detail"] = detail;
+                result["scratch_model_revision"] = _revision.Current(doc);
+                result["document_fingerprint"] = fingerprint;
+                return WriteHandlers.Sealed(MotionRoute, payload, result, 1, touched.Count > 0 ? 1 : 0,
+                    restored && detail == null && touched.Count > 0 ? 1 : 0, VerificationSources.DocumentReread);
+            }
+            catch (SectionException error) { return WriteHandlers.Refusal(MotionRoute, error.Code, fingerprint, error.Message); }
         }
     }
 }
